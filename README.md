@@ -1,0 +1,1 @@
+# Alawal.qudrat
