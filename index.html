@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>الأول في القدرات، الكمي</title>
-<meta name="claude:search" content="منصة اختبارات محاكية للقسم الكمي من اختبار القدرات، مبنية على بنوك أسئلة سلسلة الأول. يختار الطالب أحد عشرة اختبارات بمؤقت وتنقل وتمييز للمراجعة، ثم يرى نتيجته وتحليل مهاراته ونقاط ضعفه في سجل محفوظ على جهازه، ويرسل تقريره عبر واتساب. فيها تميمة مصباح مبتسم وأدوات مثل القوانين الهندسية والمسودة.">
-<meta name="description" content="اختبارات محاكية للقسم الكمي، سلسلة الأول في القدرات">
+<title>منصة الأول للقدرات والتحصيلي</title>
+<meta name="claude:search" content="منصة سلسلة الأول للاختبارات المحاكية: ١٥ اختباراً للتحصيلي في الأحياء و١٥ في الرياضيات من كتب الأول في التحصيلي، و١٠ اختبارات للقسم الكمي من القدرات. شاشة تحاكي الاختبار المحوسب بمؤقت وتنقل وتمييز للمراجعة، ثم تقرير بالنتيجة ونقاط الضعف يُرسل عبر واتساب، ومراجعة ليلة الاختبار في الأحياء.">
+<meta name="description" content="اختبارات محاكية للتحصيلي (الأحياء والرياضيات) والقدرات (الكمي)، سلسلة الأول">
 <meta name="theme-color" content="#16285f">
 <link rel="icon" href="img/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,12 +14,13 @@
 </head>
 <body>
 <header class="top" id="top">
-  <a class="brand" href="#home" aria-label="الصفحة الرئيسية"><img src="img/logo.png" alt="شعار سلسلة الأول" width="44" height="44"><span><b>الأول في القدرات</b><small>القسم الكمي</small></span></a>
+  <a class="brand" href="#home" aria-label="الصفحة الرئيسية"><img src="img/logo.png" alt="شعار سلسلة الأول" width="44" height="44"><span><b>منصة الأول</b><small>القدرات والتحصيلي</small></span></a>
   <nav class="nav" id="nav">
     <a href="#home" data-r="home">الرئيسية</a>
     <a href="#tests" data-r="tests">الاختبارات</a>
     <a href="#record" data-r="record">سجلي</a>
     <a href="#tools" data-r="tools">الأدوات</a>
+    <a href="#logout" data-r="logout">خروج</a>
   </nav>
   <div class="xbar" id="xbar" hidden>
     <span id="xTitle"></span>
@@ -30,10 +31,11 @@
 <footer class="foot" id="foot">
   <div class="fin">
     <img src="img/logo.png" alt="" width="56" height="56">
-    <div><b>سلسلة الأول في القدرات، القسم الكمي</b><span>إعداد: أ. السعيد محمد عبدالعزيز البيلي، مشرف القدرات والتحصيل الدراسي</span></div>
+    <div><b>منصة سلسلة الأول: القدرات (الكمي) والتحصيلي (الأحياء والرياضيات)</b><span>مؤسس المنصة ومشرفها العام: أ. السعيد محمد عبدالعزيز البيلي، مشرف القدرات والتحصيل الدراسي بمدارس أجيال الحديثة، المدينة المنورة</span><span>إعداد المادة العلمية والاختبارات للقدرات (الكمي) والتحصيلي (الرياضيات): أ. السعيد البيلي</span><span>فريق عمل الأحياء: الأستاذ ياسر شحاتة</span><span>للتواصل: <a href="https://wa.me/966566379404" target="_blank" rel="noopener">واتساب</a> · <a href="tel:+966566379404">اتصال</a> · <span dir="ltr" style="display:inline">0566379404</span></span></div>
   </div>
-  <p class="small">الأسئلة مأخوذة من بنوك أسئلة سلسلة الأول. النتائج تُحفظ على جهاز الطالب فقط.</p>
+  <p class="small">الأسئلة مأخوذة من كتب وبنوك أسئلة سلسلة الأول. تُحفظ بيانات الطالب ونتائجه لدى إدارة المنصة لمتابعة مستواه.</p>
 </footer>
+<a class="fab" href="https://wa.me/966566379404" target="_blank" rel="noopener" aria-label="تواصل مع مشرف المنصة عبر واتساب">واتساب</a>
 <div id="modal"></div>
 
 <script src="data/tests-index.js"></script>
@@ -47,6 +49,37 @@
 <script src="data/test08.js"></script>
 <script src="data/test09.js"></script>
 <script src="data/test10.js"></script>
+<script src="data/tahsili/h01.js"></script>
+<script src="data/tahsili/h02.js"></script>
+<script src="data/tahsili/h03.js"></script>
+<script src="data/tahsili/h04.js"></script>
+<script src="data/tahsili/h05.js"></script>
+<script src="data/tahsili/h06.js"></script>
+<script src="data/tahsili/h07.js"></script>
+<script src="data/tahsili/h08.js"></script>
+<script src="data/tahsili/h09.js"></script>
+<script src="data/tahsili/h10.js"></script>
+<script src="data/tahsili/h11.js"></script>
+<script src="data/tahsili/h12.js"></script>
+<script src="data/tahsili/h13.js"></script>
+<script src="data/tahsili/h14.js"></script>
+<script src="data/tahsili/h15.js"></script>
+<script src="data/tmath/r01.js"></script>
+<script src="data/tmath/r02.js"></script>
+<script src="data/tmath/r03.js"></script>
+<script src="data/tmath/r04.js"></script>
+<script src="data/tmath/r05.js"></script>
+<script src="data/tmath/r06.js"></script>
+<script src="data/tmath/r07.js"></script>
+<script src="data/tmath/r08.js"></script>
+<script src="data/tmath/r09.js"></script>
+<script src="data/tmath/r10.js"></script>
+<script src="data/tmath/r11.js"></script>
+<script src="data/tmath/r12.js"></script>
+<script src="data/tmath/r13.js"></script>
+<script src="data/tmath/r14.js"></script>
+<script src="data/tmath/r15.js"></script>
+<script src="data/bio-review.js"></script>
 <script src="js/figures.js"></script>
 <script src="js/app.js"></script>
 </body>
