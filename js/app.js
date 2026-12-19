@@ -1,17 +1,30 @@
-/* منصة سلسلة الأول: القدرات (الكمي) والتحصيلي (الأحياء) — منطق التطبيق */
+/* منصة سلسلة الأول: القدرات والتحصيلي، منطق التطبيق */
 {
 /* ================= إعدادات ================= */
-const CFG={sheetUrl:'https://script.google.com/macros/s/AKfycbwgIGdOcNeD1RtTaAiK6UKmN9WLf9vuu7BNCGcwOAoNDebQxm3LIPsHbkgoorZms-_B/exec',whatsapp:'966566379404',author:'أ. السعيد محمد عبدالعزيز البيلي',authorRole:'مشرف القدرات والتحصيل الدراسي بمدارس أجيال الحديثة، المدينة المنورة',authorTitle:'مؤسس المنصة ومشرفها العام',bioAuthor:'أ. ياسر شحاتة'};
+const CFG={sheetUrl:'https://script.google.com/macros/s/AKfycbwgIGdOcNeD1RtTaAiK6UKmN9WLf9vuu7BNCGcwOAoNDebQxm3LIPsHbkgoorZms-_B/exec',whatsapp:'966566379404',author:'أ. السعيد محمد عبدالعزيز البيلي',authorRole:'مشرف القدرات والتحصيل الدراسي بمدارس أجيال الحديثة، المدينة المنورة',authorTitle:'مؤسس المنصة ومشرفها العام',bioAuthor:'أ. ياسر شحاتة',chemAuthor:'أ. أحمد الدكروري',verbalAuthor:'د. عصام قرني',physAuthor:'أ. أحمد الدكروري',mathDir:'rtl',dev:'م. فاتن السعيد البيلي',
+ /* رقم واتساب لكل مادة، وما ليس له رقم يذهب إلى مشرف المنصة. tphys محجوز للفيزياء عند إضافتها */
+ phones:{tahsili:'966550128799',tchem:'966541513779',tphys:'966541513779',qverbal:'966598960882'}};
+/* الأقسام في الصفحة الرئيسية، ولكل قسم فروعه */
+const GROUPS={qudrat:{name:'القدرات',logo:'img/logo.png',tracks:['qudrat','qverbal'],desc:'اختبار القدرات العامة بقسميه الكمي واللفظي'},
+ tahsili:{name:'التحصيلي',logo:'img/logo-tahsili.svg',tracks:['tahsili','tmath','tchem','tphys'],desc:'الاختبار التحصيلي في الأحياء والرياضيات والكيمياء والفيزياء'}};
+const GL=['qudrat','tahsili'];
+const grpOf=tr=>GL.find(g=>GROUPS[g].tracks.includes(tr));
+const AUTH={tahsili:'bioAuthor',tmath:'author',tchem:'chemAuthor',qudrat:'author',qverbal:'verbalAuthor',tphys:'physAuthor'};
+const ph=tr=>(tr&&CFG.phones[tr])||CFG.whatsapp;
 /* المسارات: كل اختبار فيه track، وما ليس فيه track فهو من القدرات */
-const TRK={qudrat:{name:'القدرات، القسم الكمي',short:'القدرات (كمي)',logo:'img/logo.png',subj:'الكمي'},tahsili:{name:'التحصيلي، الأحياء',short:'التحصيلي (أحياء)',logo:'img/logo-tahsili.svg',subj:'الأحياء'},tmath:{name:'التحصيلي، الرياضيات',short:'التحصيلي (رياضيات)',logo:'img/logo-tahsili.svg',subj:'الرياضيات'}};
-const TRL=['tahsili','tmath','qudrat'];
+const TRK={qudrat:{name:'القدرات، القسم الكمي',short:'القدرات (كمي)',logo:'img/logo.png',subj:'الكمي'},tahsili:{name:'التحصيلي، الأحياء',short:'التحصيلي (أحياء)',logo:'img/logo-tahsili.svg',subj:'الأحياء'},tmath:{name:'التحصيلي، الرياضيات',short:'التحصيلي (رياضيات)',logo:'img/logo-tahsili.svg',subj:'الرياضيات'},tchem:{name:'التحصيلي، الكيمياء',short:'التحصيلي (كيمياء)',logo:'img/logo-tahsili.svg',subj:'الكيمياء'},qverbal:{name:'القدرات، القسم اللفظي',short:'القدرات (لفظي)',logo:'img/logo.png',subj:'اللفظي'},tphys:{name:'التحصيلي، الفيزياء',short:'التحصيلي (فيزياء)',logo:'img/logo-tahsili.svg',subj:'الفيزياء'}};
+const TRL=['tahsili','tmath','tchem','tphys','qudrat','qverbal'];
 const byUnit=tr=>tr!=='qudrat';
+/* اللفظي بلا لوحة قوانين مثل التحصيلي، لكن تحليله بالمهارة لا بالوحدة */
+const unitW=tr=>byUnit(tr)&&tr!=='qverbal';
+const nTests=n=>ar(n)+(n>=3&&n<=10?' اختبارات':' اختباراً');
 const trOf=t=>(t&&t.track)||'qudrat';
 const atTr=a=>a.tr||trOf(TESTS.find(t=>t.id===a.tid));
-const waContact=()=>`https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent('السلام عليكم أستاذ السعيد، أنا '+(DB.student.name||'طالب')+' من منصة الأول، وعندي استفسار: ')}`;
+const waContact=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent((tr?'السلام عليكم، أنا ':'السلام عليكم أستاذ السعيد، أنا ')+(DB.student.name||'طالب')+' من منصة الأول، وعندي استفسار'+(tr?' في '+TRK[tr].name:'')+': ')}`;
+const phTxt=tr=>'0'+ph(tr).slice(3);
 const phoneTxt='0'+CFG.whatsapp.slice(3);
-const contactBox=()=>`<div class="contact"><b>للتواصل مع مشرف المنصة</b><div class="row"><a class="btn wa" href="${waContact()}" target="_blank" rel="noopener">مراسلة عبر واتساب</a><a class="btn" href="tel:+${CFG.whatsapp}">اتصال</a></div><span class="small" dir="ltr">${ar(phoneTxt)}</span></div>`;
-const teamBox=dark=>`<div class="team ${dark?'dk':''}"><div><span>${CFG.authorTitle}</span><b>${CFG.author}</b><small>${CFG.authorRole}</small><em>إعداد المادة العلمية والاختبارات: القدرات (الكمي) والتحصيلي (الرياضيات)</em></div><div><span>فريق عمل الأحياء</span><b>${CFG.bioAuthor.replace('أ. ','الأستاذ ')}</b><small>المادة العلمية لاختبارات الأحياء</small></div></div>`;
+const contactBox=tr=>`<div class="contact"><b>${tr?'للتواصل في '+TRK[tr].name:'للتواصل مع مشرف المنصة'}</b><div class="row"><a class="btn wa" href="${waContact(tr)}" target="_blank" rel="noopener">مراسلة عبر واتساب</a><a class="btn" href="tel:+${ph(tr)}">اتصال</a></div><span class="small" dir="ltr">${ar(phTxt(tr))}</span></div>`;
+const teamBox=dark=>`<div class="team ${dark?'dk':''}"><div><span>${CFG.authorTitle}</span><b>${CFG.author}</b><small>${CFG.authorRole}</small><em>إعداد المادة العلمية والاختبارات: القدرات (الكمي) والتحصيلي (الرياضيات)</em></div><div><span>فريق عمل الأحياء</span><b>${CFG.bioAuthor.replace('أ. ','الأستاذ ')}</b><small>المادة العلمية لاختبارات الأحياء</small></div><div><span>القدرات، القسم اللفظي</span><b>${CFG.verbalAuthor.replace('د. ','الدكتور ')}</b><small>المادة العلمية لاختبارات اللفظي</small></div><div><span>التحصيلي، الكيمياء والفيزياء</span><b>${CFG.chemAuthor.replace('أ. ','الأستاذ ')}</b><small>المادة العلمية لاختبارات الكيمياء، ومتابعة تقارير الفيزياء</small></div><div class="dev"><span>برمجة المنصة</span><b>${CFG.dev.replace('م. ','المهندسة ')}</b></div></div>`;
 const fullName=t=>TRK[trOf(t)].short+' · '+t.title;
 const LS='alawal-qudrat-v1',LX='alawal-exam-v1';
 const LET=['أ','ب','ج','د'];
@@ -26,7 +39,26 @@ const ar=s=>String(s).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]).replace(/([٠-
 /* الكسر [بسط/مقام] يُعرض بسطاً فوق مقام؛ يسمح بوسوم <sup> داخله */
 function frac(s){return String(s).replace(/\[([^\[\]]+)\]/g,(m,inner)=>{let k=-1;for(let i=inner.length-1;i>=0;i--)if(inner[i]==='/'&&inner[i-1]!=='<'){k=i;break}
   return k<0?m:`<span class="fr"><span>${inner.slice(0,k)}</span><span>${inner.slice(k+1)}</span></span>`})}
-const md=s=>ar(frac(s));
+const md=s=>ar(frac(mx(s)));
+/* الأسس والجذور: كل قوة وكل جذر وحدة مستقلة تُكتب بالاتجاه المعتمد في CFG.mathDir.
+   ltr: الجذر يسار المجذور والأس أعلى يمين الأساس (كما في كتب الرياضيات المدرسية). rtl: الجذر معكوس يمين المجذور والأس أعلى يسار الأساس. */
+const SUPC={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁺':'+','⁻':'−'},SUBC={'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9'};
+function mx(s){s=String(s??'');if(!/[√⁰¹²³⁴-⁹₀-₉⟦]|<sup>/.test(s))return s;
+  s=s.replace(/[⁰¹²³⁴-⁹⁺⁻]+/g,m=>'<sup>'+[...m].map(c=>SUPC[c]).join('')+'</sup>').replace(/[₀-₉]+/g,m=>'<sub>'+[...m].map(c=>SUBC[c]).join('')+'</sub>');
+  let rtl=CFG.mathDir==='rtl';const box=[];
+  /* داخل الوحدة في الوضع ltr يتبع كل حرف عربي أو رقم أو رمز علامةُ LRM، فتبقى الوحدة من اليسار إلى اليمين مهما كان النص حولها */
+  const LL=x=>x.replace(/(\uE000\d+\uE001)|(<[^>]*>)|([\u0600-\u06FF]|[0-9٠-٩.٫]+|[ +−\-×÷=(),\/√])/g,(m,tk,tag,ch)=>tk||tag||ch+'\u200E'),L=x=>rtl?x:LL(x);
+  const put=h=>'\uE000'+(box.push(L(h))-1)+'\uE001';
+  const G='\\((?:[^()]|\\([^()]*\\))*\\)|\\[[^\\[\\]]*\\]',T='\uE000\\d+\uE001',N='[\\d٠-٩]+(?:[.٫][\\d٠-٩]+)?',V='(?<![\u0621-\u064A])[\u0621-\u064A](?![\u0621-\u064A\u064B-\u0652])',A=`(?:${G}|${T}|${N}|${V})`;
+  const RT=new RegExp(`([\\d٠-٩]*)√(${A})`,'g'),PW=new RegExp(`(${A})<sup>(.*?)</sup>`,'g');
+  const strip=r=>/^\((?:[^()]|\([^()]*\))*\)$/.test(r)?r.slice(1,-1):r;
+  const f=x=>x.replace(RT,(m,c,r)=>{r=f(strip(r));return put(rtl?`<span class="mx rtl root">${c?`<span>${c}</span>`:''}<span class="rt" aria-label="جذر"></span><span class="rd">${r}</span></span>`:`<span class="mx">${c}<span class="rt">√</span><span class="rd">${r}</span></span>`)})
+              .replace(PW,(m,b,e)=>put(`<span class="mx${rtl?' rtl':''}"><span>${/^\uE000\d+\uE001$/.test(b)?b:f(b)}</span><sup>${f(e)}</sup></span>`));
+  /* ⟦...⟧ قانون أو قيمة بوحدتها (في الفيزياء) تُعرض دائماً من اليسار إلى اليمين */
+  s=s.replace(/⟦([^⟧]*)⟧/g,(m,x)=>{const k=rtl;rtl=false;const h=LL(`<span class="mx">${f(x)}</span>`);rtl=k;return '\uE000'+(box.push(h)-1)+'\uE001'});
+  s=f(s);
+  for(let k=0;k<8&&/\uE000/.test(s);k++)s=s.replace(/\uE000(\d+)\uE001/g,(m,i)=>box[i]);
+  return s}
 const pctCls=p=>p>=80?'b-ok':p>=60?'b-mid':'b-low';
 const barColor=p=>p>=80?'var(--ok)':p>=60?'var(--warn)':'var(--bad)';
 const fmt=s=>{s=Math.max(0,Math.round(s));return ar(String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'))};
@@ -76,6 +108,7 @@ const fxAside=()=>`<aside class="fx" aria-label="القوانين الهندسي
 /* نصائح لكل مهارة */
 const TIPS={'الكسور':'وحّد المقامات قبل الجمع، والقسمة ضرب في المقلوب.','الكسور العشرية':'حوّل الكسر العشري إلى كسر عادي عند المقارنة.','النسبة المئوية':'الجزء = النسبة × الكل، وزيادة 20٪ تعني الضرب في 1.2.','النسبة والتناسب':'اجمع أجزاء النسبة واقسم الكل عليها لتجد قيمة الجزء.','الجذور والأسس':'احفظ قوانين ضرب القوى وقسمتها، وبسّط الجذور بإخراج المربعات الكاملة.','المعادلات':'انقل الحدود المتشابهة لطرف واحد ثم اقسم على المعامل.','العبارات الجبرية':'وحّد المقامات واجمع الحدود المتشابهة بعناية.','التحليل والمتطابقات':'تذكّر الفرق بين مربعين ومربع المجموع.','المتباينات':'تعامل معها كالمعادلة، واقلب الرمز عند الضرب في سالب.','مقارنة جبرية':'جرّب أعداداً مختلفة: موجبة وسالبة وصفراً وكسوراً؛ إن اختلفت النتيجة فالمعطيات غير كافية.','مقارنة الأعداد':'حوّل القيمتين إلى صورة واحدة (كسر عشري أو قوة للأساس نفسه).','الزوايا':'مجموع زوايا المثلث 180°، والزاويتان على خط مستقيم مجموعهما 180°.','فيثاغورس':'احفظ الثلاثيات الشهيرة: 3 ، 4 ، 5 و 5 ، 12 ، 13 و 6 ، 8 ، 10.','الدائرة':'المحيط 2ط نق والمساحة ط نق²، والزاوية المرسومة في نصف دائرة قائمة.','المساحات':'قسّم الشكل المركّب إلى أشكال بسيطة، أو اطرح غير المظلل من الكل.','المحيطات':'المحيط مجموع أطوال الحدود الخارجية فقط.','المجسمات':'الحجم = مساحة القاعدة × الارتفاع للمنشورات والأسطوانة.','المثلثات الخاصة':'في 30° ، 60° ، 90° الضلع المقابل للزاوية 30° نصف الوتر.','قراءة التمثيلات البيانية':'اقرأ عنوان المحورين والوحدة قبل الحساب.','الجداول التكرارية':'اجمع التكرارات المطلوبة بدقة ولا تنس قراءة رأس الجدول.','المتوسط الحسابي':'المجموع = المتوسط × العدد؛ وهي أسرع طريقة لإيجاد القيمة المفقودة.','الوسيط والمنوال':'رتّب القيم أولاً؛ الوسيط في المنتصف والمنوال الأكثر تكراراً.','الاحتمالات':'الاحتمال = عدد الحالات المطلوبة ÷ عدد الحالات الكلية.','الأنماط':'ابحث عن الفرق الثابت أو النسبة الثابتة بين الحدود.','المسائل اللفظية':'حوّل الكلام إلى معادلة، وتحقق من الإجابة بالتعويض.','مسائل الأعمار':'الفرق بين عمرين ثابت مهما مرّ الزمن.','السرعة والمسافة':'المسافة = السرعة × الزمن، وانتبه لتحويل الدقائق إلى ساعات.'};
 Object.assign(TIPS,{'مقدمة في علم الأحياء':'راجع خصائص الحياة وخطوات الطرائق العلمية، وفرّق بين المتغير المستقل والتابع.','التصنيف، البكتيريا والفيروسات':'احفظ ترتيب مستويات التصنيف وقواعد التسمية الثنائية، وفرّق بين البكتيريا والبدائيات والفيروسات.','الطلائعيات والفطريات':'صنّف الطلائعيات حسب شبهها بالحيوانات أو النباتات أو الفطريات، واحفظ شعب الفطريات وأمثلتها.','المملكة الحيوانية: اللافقاريات':'اعمل جدولاً للشعب: التناظر، والتجويف الجسمي، ومثال لكل شعبة.','المملكة الحيوانية: الفقاريات':'قارن بين الطوائف في عدد حجرات القلب وطريقة التنفس والإخصاب.','أجهزة جسم الإنسان':'راجع وظيفة كل جزء من الدماغ، والهرمونات ووظائفها، وأجزاء الجهاز الهضمي.','المملكة النباتية':'احفظ الهرمونات النباتية ووظائفها، وأنواع الأنسجة والخلايا النباتية.','الخلية والطاقة والانقسام':'اربط كل عضية بوظيفتها، وراجع مراحل التنفس الخلوي وأطوار الانقسام.','الوراثة':'تدرّب على مربع بانيت والنسب 3:1 و 1:2:1، وراجع الاختلالات الكروموسومية.','علم البيئة':'فرّق بين العوامل الحيوية واللاحيوية، ومستويات التنظيم، والعلاقات بين المخلوقات.','التنوع الحيوي وسلوك الحيوان':'فرّق بين مستويات التنوع الحيوي، وأنواع السلوك الغريزي والمكتسب.'});
+Object.assign(TIPS,{'القياس والمتجهات':'فرّق بين الكميات القياسية والمتجهة، واجمع المتجهات المتعامدة بفيثاغورس.','الحركة في بعد واحد':'احفظ معادلات الحركة الثلاث بتسارع ثابت، واقرأ الميل والمساحة في منحنيات الحركة.','القوى وقوانين نيوتن':'ارسم مخطط الجسم الحر أولاً، ثم طبّق ⟦F = ma⟧ على المحصلة.','الحركة في بعدين والجاذبية':'افصل الحركة الأفقية عن الرأسية في المقذوفات، وتذكر أن قوة الجذب تتناسب عكسياً مع مربع المسافة.','الزخم والشغل والطاقة':'الزخم محفوظ في كل تصادم، والشغل = ⟦Fd cos θ⟧، والطاقة الحركية تتناسب مع مربع السرعة.','الحرارة وحالات المادة':'⟦Q = mcΔT⟧ عند تغير درجة الحرارة، و ⟦Q = mH⟧ عند تغير الحالة. راجع مبادئ باسكال وأرخميدس وبرنولي.','الموجات والصوت':'⟦v = λf⟧، وفرّق بين الأنبوب المغلق (⟦λ = 4L⟧) والمفتوح (⟦λ = 2L⟧).','الضوء والمرايا والعدسات':'استخدم ⟦1/f = 1/d<sub>o</sub> + 1/d<sub>i</sub>⟧ للمرايا والعدسات، وتذكر شرطي الانعكاس الكلي.','الكهرباء الساكنة والتيار':'على التوالي تُجمع المقاومات ويتساوى التيار، وعلى التوازي يتساوى الجهد. راجع قانوني أوم وكولوم.','المغناطيسية والحث':'⟦F = BIL sin θ⟧ و ⟦EMF = BLv⟧، وفي المحول نسبة الجهدين تساوي نسبة عدد اللفات.','الفيزياء الحديثة':'⟦E = hf⟧، وطاقة الإلكترون المتحرر = طاقة الفوتون − دالة الشغل. احفظ تغير العددين الذري والكتلي في ألفا وبيتا.'});
 const tipOf=k=>TIPS[k]||'راجع أمثلة هذه المهارة في الكتاب وحلّ عليها تدريبات إضافية.';
 
 /* ================= عرض السؤال ================= */
@@ -84,7 +117,7 @@ function fig(f){if(!f)return'';
   if(f.img)return `<div class="fig${f.q?' qimg':''}"><img src="${esc(f.img)}" alt="${esc(f.alt||'شكل السؤال')}" data-zoom="1"></div>`;
   const g=window.FIGS&&FIGS[f];return g?`<div class="fig">${g()}</div>`:''}
 const choicesOf=q=>q.compare?COMPARE:q.choices;
-const qText=q=>`<p class="stem">${md(q.text)}</p>${q.compare?`<div class="cmp"><div><b>القيمة الأولى</b>${md(q.compare[0])}</div><div><b>القيمة الثانية</b>${md(q.compare[1])}</div></div>`:''}${fig(q.figure)}`;
+const qText=q=>`${q.passage?`<div class="passage">${q.passage.title?`<b>${esc(q.passage.title)}</b>`:''}${md(q.passage.text)}</div>`:''}<p class="stem">${md(q.text)}</p>${q.compare?`<div class="cmp"><div><b>القيمة الأولى</b>${md(q.compare[0])}</div><div><b>القيمة الثانية</b>${md(q.compare[1])}</div></div>`:''}${fig(q.figure)}`;
 
 /* ================= التحليل ================= */
 function stats(tr){const at=tr?DB.attempts.filter(a=>atTr(a)===tr):DB.attempts;if(!at.length)return null;
@@ -96,13 +129,13 @@ function stats(tr){const at=tr?DB.attempts.filter(a=>atTr(a)===tr):DB.attempts;i
 const bestOf=tid=>{const a=DB.attempts.filter(x=>x.tid===tid);return a.length?Math.max(...a.map(x=>x.pct)):null};
 const bar=(label,c,n)=>{const p=n?Math.round(c/n*100):0;return `<div class="r"><span>${label}</span><div class="tr"><i style="width:${p}%;background:${barColor(p)}"></i></div><span>${ar(p)}٪ <small class="small">(${ar(c)}/${ar(n)})</small></span></div>`};
 
-function reportText(){const st=DB.student;const L=[];
-  L.push('📘 تقرير منصة سلسلة الأول (القدرات والتحصيلي)');
+function reportText(only){const st=DB.student;const L=[];
+  L.push('تقرير منصة سلسلة الأول'+(only?': '+TRK[only].name:' (القدرات والتحصيلي)'));
   L.push('الطالب: '+(st.name||'بدون اسم')+(st.cls?' ، '+st.cls:''));
   L.push('جوال الطالب: '+(normPhone(st.phone)||'غير مسجل'));
   L.push('تاريخ التقرير: '+dstr(Date.now()));
   let any=false;
-  for(const tr of TRL){const s=stats(tr);if(!s)continue;any=true;
+  for(const tr of (only?[only]:TRL)){const s=stats(tr);if(!s)continue;any=true;
    L.push('');L.push('━━ '+TRK[tr].name+' ━━');
    L.push(`عدد مرات الاختبار: ${ar(s.n)} (اختبارات مختلفة: ${ar(s.done)} من ${ar(inTrack(tr).length)})`);
    L.push(`متوسط النتائج: ${ar(s.avg)}٪ ، أفضل نتيجة: ${ar(s.best)}٪`);
@@ -113,31 +146,32 @@ function reportText(){const st=DB.student;const L=[];
    if(s.strong.length)L.push('نقاط القوة: '+s.strong.slice(0,6).map(x=>x.k).join('، '))}
   if(!any)L.push('لم يؤدِّ الطالب أي اختبار بعد.');
   return L.join('\n')}
-const waLink=()=>`https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent(reportText())}`;
+const waLink=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent(reportText(tr))}`;
 
 /* ================= التوجيه ================= */
-const VIEWS={login:loginView,logout:logoutView,home,tests,record,tools,exam:examView,result:resultView};
+const VIEWS={login:loginView,logout:logoutView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 function route(){let h=location.hash.slice(1)||'home';
   if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}else if(studentOK()&&h==='login')h='home';
   if(h==='exam'&&!X)h='home';if(h==='result'&&!lastResult&&!DB.attempts.length)h='home';
   const sec=TOOLSEC.includes(h)?h:null;if(sec)h='tools';
+  let arg=null;const gm=h.match(/^(g|t)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h=gm[1]==='g'?'group':'track'}
   if(!VIEWS[h])h='home';
   document.body.classList.toggle('inexam',h==='exam');document.body.classList.toggle('inlogin',h==='login');
   $('nav').hidden=h==='login';$('xbar').hidden=h!=='exam';
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===h));
-  clearInterval(tick);VIEWS[h]();
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'?'tests':h)));
+  const fab=$('fab');if(fab)fab.href=waContact(h==='track'?arg:null);
+  clearInterval(tick);VIEWS[h](arg);
   if(sec)requestAnimationFrame(()=>$(sec+'-s')?.scrollIntoView());else if(h!=='exam')scrollTo(0,0)}
 addEventListener('hashchange',route);
 const go=h=>{if(location.hash==='#'+h)route();else location.hash=h};
 
 /* ================= صفحة الدخول ================= */
-function loginView(){$('view').innerHTML=`<section class="login"><svg class="confetti" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true">${confetti()}</svg>
+function loginView(){$('view').innerHTML=`<section class="login">
  <div class="lbox">
   <div class="llogos"><img src="img/logo-tahsili.svg" alt="شعار الأول في التحصيلي" width="84" height="84"><img src="img/logo.png" alt="شعار الأول في القدرات" width="84" height="84"></div>
-  <span class="chip dk">سلسلة الأول</span>
   <h1>منصة الأول للقدرات والتحصيلي</h1>
-  <p class="lsub">اختبارات محاكية للتحصيلي (الأحياء والرياضيات) والقدرات (الكمي)</p>
+  <p class="lsub">اختبارات محاكية للتحصيلي (الأحياء والرياضيات والكيمياء والفيزياء) والقدرات (الكمي واللفظي)</p>
   <form id="lForm" novalidate><h2>تسجيل دخول الطالب</h2>${stuFields('l',DB.student)}<button class="pri lgo" type="submit">دخول إلى المنصة</button></form>
   ${teamBox(false)}${contactBox()}
  </div></section>`;
@@ -145,55 +179,61 @@ function loginView(){$('view').innerHTML=`<section class="login"><svg class="con
 function logoutView(){modal(`<h3>تسجيل الخروج</h3><p>سيُحذف اسم الطالب ونتائجه من هذا الجهاز ليتمكن طالب آخر من الدخول. نتائجه المرسلة محفوظة لدى إدارة المنصة.</p>`,[['رجوع','',()=>history.back()],['تسجيل الخروج','pri',()=>{toSheet('تسجيل خروج');DB={student:{name:'',cls:'',phone:''},attempts:[]};saveDB();X=null;saveX();lastResult=null;recTr=null;go('login')}]]);if(!$('view').innerHTML.trim()||document.body.classList.contains('inlogin'))home()}
 
 /* ================= الرئيسية ================= */
-function trackSection(tr,alt){const L=inTrack(tr),T=TRK[tr];
-  return `<section class="band ${alt?'alt':''}" id="sec-${tr}" style="padding-top:clamp(28px,4vw,48px)"><div class="wrap">
- <div class="trhead"><img src="${T.logo}" alt="" width="64" height="64"><div><span class="chip dk">سلسلة الأول</span><h2>${tr==='tahsili'?'اختبارات التحصيلي المحاكية، الأحياء':tr==='tmath'?'اختبارات التحصيلي المحاكية، الرياضيات':'اختبارات القدرات، القسم الكمي'}</h2>
- <p class="small">${tr==='tahsili'?`${ar(L.length)} اختباراً محاكياً، ${ar(30)} سؤالاً لكل اختبار في ${ar(30)} دقيقة، مأخوذة من كتاب «الأول في التحصيلي، الأحياء»: الاختبارات المحاكية العشرة، وخمسة اختبارات من بنك أسئلة الكتاب. المادة العلمية: ${CFG.bioAuthor}.`:tr==='tmath'?`${ar(L.length)} اختباراً محاكياً، ${ar(30)} سؤالاً لكل اختبار في ${ar(40)} دقيقة، وهي الاختبارات المحاكية في كتاب «الأول في التحصيلي، الرياضيات»، وتغطي الصفوف الثلاثة للمرحلة الثانوية. إعداد المادة العلمية والاختبارات: ${CFG.author}.`:`${ar(L.length)} اختبارات محاكية من بنوك أسئلة سلسلة الأول، مع لوحة القوانين الهندسية طوال الاختبار. إعداد المادة العلمية والاختبارات: ${CFG.author}.`}</p></div></div>
+const SEC={
+ tahsili:{h:'اختبارات التحصيلي المحاكية، الأحياء',d:L=>`${nTests(L.length)} محاكياً، ${ar(30)} سؤالاً لكل اختبار في ${ar(30)} دقيقة، مأخوذة من كتاب «الأول في التحصيلي، الأحياء»: الاختبارات المحاكية العشرة، وخمسة اختبارات من بنك أسئلة الكتاب. المادة العلمية: ${CFG.bioAuthor}.`},
+ tmath:{h:'اختبارات التحصيلي المحاكية، الرياضيات',d:L=>`${nTests(L.length)} محاكياً، ${ar(30)} سؤالاً لكل اختبار في ${ar(40)} دقيقة، وهي الاختبارات المحاكية في كتاب «الأول في التحصيلي، الرياضيات»، وتغطي الصفوف الثلاثة للمرحلة الثانوية. إعداد المادة العلمية والاختبارات: ${CFG.author}.`},
+ tchem:{h:'اختبارات التحصيلي، الكيمياء',d:L=>`${nTests(L.length)} على أبواب مذكرة التحصيلي في الكيمياء، من مقدمة علم الكيمياء إلى المركبات العضوية الحيوية، وفيها ${ar(L.reduce((a,[t])=>a+t.questions.length,0))} سؤالاً. لكل سؤال دقيقة واحدة. المادة العلمية: ${CFG.chemAuthor}.`},
+ qudrat:{h:'اختبارات القدرات، القسم الكمي',d:L=>`${nTests(L.length)} محاكية من بنوك أسئلة سلسلة الأول، مع لوحة القوانين الهندسية طوال الاختبار. إعداد المادة العلمية والاختبارات: ${CFG.author}.`},
+ tphys:{h:'اختبارات التحصيلي، الفيزياء',d:L=>`${nTests(L.length)}، في كل اختبار ${ar(25)} سؤالاً و${ar(25)} دقيقة، من كتب الفيزياء الثلاثة في المرحلة الثانوية: الحركة والقوى والطاقة، والحرارة والموجات والضوء، والكهرباء والمغناطيسية والفيزياء الحديثة. مدرب المادة: ${CFG.physAuthor}. خذ تسارع الجاذبية <span dir="ltr">g = ${ar(10)} m/s²</span> ما لم يذكر السؤال غير ذلك.`},
+ qverbal:{h:'اختبارات القدرات، القسم اللفظي',d:L=>`${nTests(L.length)} في استيعاب المقروء والتناظر اللفظي والخطأ السياقي وإكمال الجمل والمفردة الشاذة، وفيها ${ar(L.reduce((a,[t])=>a+t.questions.length,0))} سؤالاً. المادة العلمية: ${CFG.verbalAuthor}.`}};
+function trackSection(tr,alt,top=''){const L=inTrack(tr),T=TRK[tr];if(!L.length)return '';
+  return `<section class="band ${alt?'alt':''}" id="sec-${tr}" style="padding-top:clamp(28px,4vw,48px)"><div class="wrap">${top}
+ <div class="trhead"><img src="${T.logo}" alt="" width="64" height="64"><div><h2>${SEC[tr].h}</h2>
+ <p class="small">${SEC[tr].d(L)}</p></div></div>
  <div class="grid">${L.map(([t,i])=>testCard(t,i)).join('')}</div>
 </div></section>`}
+const qCount=tr=>inTrack(tr).reduce((a,[t])=>a+t.questions.length,0);
+function grpCard(g){const G=GROUPS[g];
+  return `<a class="grp" href="#g-${g}"><img src="${G.logo}" alt="" width="72" height="72"><span><b>قسم ${G.name}</b><small>${G.desc}</small><em>${G.tracks.map(tr=>TRK[tr].subj).join('، ')}</em></span><i aria-hidden="true">‹</i></a>`}
+function brCard(tr){const T=TRK[tr],L=inTrack(tr),done=L.filter(([t])=>DB.attempts.some(a=>a.tid===t.id)).length;
+  return `<a class="br ${tr}" href="#t-${tr}"><img src="${T.logo}" alt="" width="56" height="56"><span><b>${T.name}</b><small>${CFG[AUTH[tr]]||'اختبارات محاكية شاملة'}</small><em>${nTests(L.length)}، ${ar(qCount(tr))} سؤالاً${done?`، أنجزت ${ar(done)}`:''}</em></span><i aria-hidden="true">‹</i></a>`}
 function home(){const s=stats(),nm=DB.student.name;
-  const nextOf=tr=>TESTS.findIndex(t=>trOf(t)===tr&&!DB.attempts.some(a=>a.tid===t.id)),nextM=nextOf('tmath'),nextT=TESTS.findIndex(t=>trOf(t)==='tahsili'&&!DB.attempts.some(a=>a.tid===t.id)),nextQ=TESTS.findIndex(t=>trOf(t)==='qudrat'&&!DB.attempts.some(a=>a.tid===t.id));
   $('view').innerHTML=`
-<section class="hero"><svg class="confetti" viewBox="0 0 1200 500" preserveAspectRatio="none" aria-hidden="true">${confetti()}</svg>
+<section class="hero">
  <div class="wrap">
   <div>
-   <span class="chip">سلسلة الأول</span>
    <h1>منصة الأول للقدرات والتحصيلي</h1>
-   <p class="lead">اختبارات محاكية لشاشة الاختبار المحوسب في «قياس»: مؤقت، وتنقل بين الأسئلة، وتمييز للمراجعة، وشاشة مراجعة قبل الإنهاء، ثم تقرير بنتيجتك ونقاط ضعفك ترسله عبر واتساب.</p>
-   <div class="trk">
-    <a class="tk" href="#sec-tahsili"><img src="img/logo-tahsili.svg" alt="" width="56" height="56"><span><b>التحصيلي، الأحياء</b><small>${ar(inTrack('tahsili').length)} اختباراً محاكياً</small></span></a>
-    <a class="tk" href="#sec-tmath"><img src="img/logo-tahsili.svg" alt="" width="56" height="56"><span><b>التحصيلي، الرياضيات</b><small>${ar(inTrack('tmath').length)} اختباراً محاكياً</small></span></a>
-    <a class="tk" href="#sec-qudrat"><img src="img/logo.png" alt="" width="56" height="56"><span><b>القدرات، القسم الكمي</b><small>${ar(inTrack('qudrat').length)} اختبارات محاكية</small></span></a>
-   </div>
+   <p class="lead">اختر القسم، ثم المادة، ثم ابدأ الاختبار. الشاشة تحاكي الاختبار المحوسب في «قياس»، وفي النهاية تقرير بنتيجتك ونقاط ضعفك ترسله عبر واتساب.</p>
+   <div class="grps">${GL.map(grpCard).join('')}</div>
    <div class="row">
-    ${X?`<button class="gold" id="hResume">أكمل اختبارك الجاري</button>`:`<button class="gold" id="hStartT">${nextT>=0?'أحياء: '+testName(nextT):'اختبارات الأحياء'}</button><button class="gold" id="hStartM">${nextM>=0?'رياضيات: '+testName(nextM):'اختبارات الرياضيات'}</button><button class="gold" id="hStartQ" style="background:#fff;border-color:#fff">${nextQ>=0?'قدرات: '+testName(nextQ):'اختبارات القدرات'}</button>`}
+    ${X?`<button class="gold" id="hResume">أكمل اختبارك الجاري</button>`:''}
     <a class="btn" href="#record" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">سجل نتائجي</a>
    </div>
    ${teamBox(true)}
    <div class="row" style="margin-top:12px"><a class="btn wa" href="${waContact()}" target="_blank" rel="noopener">تواصل مع مشرف المنصة عبر واتساب</a><a class="btn" href="tel:+${CFG.whatsapp}" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">اتصال: <span dir="ltr">${ar(phoneTxt)}</span></a></div>
   </div>
-  <div class="mascot"><img class="m" src="img/mascot.svg" alt="فطين، تميمة سلسلة الأول: مصباح مبتسم يرتدي قبعة التخرج ووسام الرقم واحد"><span class="name">فطين</span></div>
  </div>
 </section>
 <section class="band"><div class="wrap">
  <div class="row" style="justify-content:space-between"><h2>أهلاً ${esc(nm)}</h2><span class="small">${esc(normPhone(DB.student.phone))} · <a href="#logout">ليس أنت؟ تسجيل الخروج</a></span></div>
- ${s?`<div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div><div class="stat"><b style="font-size:20px">${s.weak[0]?esc(s.weak[0].k):'لا يوجد بعد'}</b><span>أضعف مهارة أو وحدة حالياً</span></div></div>`:''}
+ ${s?`<div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div><div class="stat"><b style="font-size:20px">${s.weak[0]?esc(s.weak[0].k):'لا يوجد بعد'}</b><span>أضعف مهارة أو وحدة حالياً</span></div></div>`:'<p>ابدأ باختيار القسم من الأعلى.</p>'}
 </div></section>
-${trackSection('tahsili',true)}
-${trackSection('tmath',false)}
-${trackSection('qudrat',true)}
 <section class="band alt"><div class="wrap">
  <h2>أدوات الطالب</h2>
- <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['📊','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record']].map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
+ <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record']].map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
 </div></section>`;
-  $('hStartM')&&($('hStartM').onclick=()=>nextM>=0?startTest(nextM):document.getElementById('sec-tmath').scrollIntoView());
-  $('hStartT')&&($('hStartT').onclick=()=>nextT>=0?startTest(nextT):document.getElementById('sec-tahsili').scrollIntoView());
-  $('hStartQ')&&($('hStartQ').onclick=()=>nextQ>=0?startTest(nextQ):document.getElementById('sec-qudrat').scrollIntoView());
   $('hResume')&&($('hResume').onclick=()=>go('exam'));
-  document.querySelectorAll('a.tk').forEach(a=>a.onclick=e=>{e.preventDefault();document.querySelector(a.getAttribute('href')).scrollIntoView({behavior:'smooth'})});
-  bindTestCards();
-  if($('hSave'))$('hSave').onclick=()=>{if(readStudent('h'))home()};
 }
+const crumbs=(...p)=>`<nav class="crumbs"><a href="#home">الرئيسية</a>${p.map(([t,h])=>` <span aria-hidden="true">‹</span> ${h?`<a href="${h}">${t}</a>`:`<span>${t}</span>`}`).join('')}</nav>`;
+function groupView(g){const G=GROUPS[g];
+  $('view').innerHTML=`<section class="band"><div class="wrap">${crumbs(['قسم '+G.name])}
+ <div class="trhead"><img src="${G.logo}" alt="" width="64" height="64"><div><h2>اختر المادة</h2><p class="small">${G.desc}.</p></div></div>
+ <div class="brs">${G.tracks.map(brCard).join('')}</div>
+</div></section>`}
+function trackView(tr){const G=GROUPS[grpOf(tr)];
+  $('view').innerHTML=`${trackSection(tr,false,crumbs(['قسم '+G.name,'#g-'+grpOf(tr)],[TRK[tr].subj]))}
+ <section class="band alt"><div class="wrap">${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}${contactBox(tr)}</div></section>`;
+  bindTestCards()}
 function confetti(){let s='',c=['#f2b705','#ffffff','#8fb0ff','#f7d774'];for(let i=0;i<46;i++){const x=(i*263)%1200,y=(i*137)%500,r=(i%3)+2;s+=i%2?`<circle cx="${x}" cy="${y}" r="${r}" fill="${c[i%4]}" opacity=".55"/>`:`<rect x="${x}" y="${y}" width="${r*2.4}" height="${r}" fill="${c[i%4]}" opacity=".5" transform="rotate(${i*23} ${x} ${y})"/>`}return s}
 function testCard(t,i){const b=bestOf(t.id),n=t.questions.length,k=inTrack(trOf(t)).findIndex(([x])=>x===t);
   return `<div class="tcard ${trOf(t)}"><span class="num">${ar(k+1)}</span><span class="trb">${TRK[trOf(t)].short}</span><h3>${testName(i)}</h3><span class="meta">${esc(t.bank)} · ${ar(n)} سؤالاً · ${ar(t.minutes)} دقيقة</span>
@@ -203,9 +243,8 @@ function bindTestCards(){document.querySelectorAll('[data-t]').forEach(b=>b.oncl
 
 /* ================= صفحة الاختبارات ================= */
 function tests(){$('view').innerHTML=`${X?`<section class="band"><div class="wrap"><div class="resume"><p>لديك ${esc(fullName(TESTS.find(t=>t.id===X.tid)||{title:'اختبار'}))} لم يكتمل بعد.</p><button class="gold" id="tResume">أكمل الاختبار</button></div></div></section>`:''}
- ${trackSection('tahsili',false)}${trackSection('tmath',true)}${trackSection('qudrat',false)}
- <section class="band"><div class="wrap"><p class="small">في القدرات: أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p></div></section>`;
-  bindTestCards();$('tResume')&&($('tResume').onclick=()=>go('exam'))}
+ ${GL.map((g,k)=>`<section class="band ${k%2?'alt':''}"><div class="wrap"><div class="trhead"><img src="${GROUPS[g].logo}" alt="" width="64" height="64"><div><h2>${GROUPS[g].desc}</h2></div></div><div class="brs">${GROUPS[g].tracks.map(brCard).join('')}</div></div></section>`).join('')}`;
+  $('tResume')&&($('tResume').onclick=()=>go('exam'))}
 
 /* ================= الاختبار ================= */
 let tick=null;
@@ -215,7 +254,7 @@ function startTest(i){const t=TESTS[i];if(!t)return;
   if(X&&X.tid!==t.id)return modal(`<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت ${esc(fullName(t))} فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>`,[['رجوع'],['ابدأ الاختبار الجديد','pri',begin]]);
   if(X)return go('exam');
   const bio=byUnit(trOf(t));
-  modal(`<h3>${esc(fullName(t))}</h3><p>${ar(t.questions.length)} سؤالاً في ${ar(t.minutes)} دقيقة. يمكنك التنقل بين الأسئلة وتمييز ما تريد مراجعته، وينتهي الاختبار تلقائياً عند انتهاء الوقت.</p><p class="small">${bio?`اختبار محاكٍ لقسم ${TRK[trOf(t)].subj} في الاختبار التحصيلي، من نوع الاختيار من متعدد بأربعة خيارات.`:'لوحة القوانين الهندسية ظاهرة بجانب الأسئلة طوال الاختبار.'}</p>`,[['رجوع'],['ابدأ الآن','pri',begin]])}
+  modal(`<h3>${esc(fullName(t))}</h3><p>${ar(t.questions.length)} سؤالاً في ${ar(t.minutes)} دقيقة. يمكنك التنقل بين الأسئلة وتمييز ما تريد مراجعته، وينتهي الاختبار تلقائياً عند انتهاء الوقت.</p><p class="small">${trOf(t)==='qverbal'?'أسئلة من القسم اللفظي في اختبار القدرات العامة، لكل سؤال أربعة خيارات، وأسئلة استيعاب المقروء يظهر نصها فوق السؤال.':bio?`اختبار محاكٍ لقسم ${TRK[trOf(t)].subj} في الاختبار التحصيلي، من نوع الاختيار من متعدد بأربعة خيارات.${trOf(t)==='tphys'?` خذ <span dir="ltr">g = ${ar(10)} m/s²</span> ما لم يذكر السؤال غير ذلك.`:''}`:'لوحة القوانين الهندسية ظاهرة بجانب الأسئلة طوال الاختبار.'}</p>`,[['رجوع'],['ابدأ الآن','pri',begin]])}
 const curT=()=>TESTS.find(t=>t.id===X.tid);
 const left=()=>(X.endAt-Date.now())/1000;
 const status=i=>X.flag[i]?'f':X.ans[i]!=null?'a':'u';
@@ -272,17 +311,17 @@ function finish(timeout){clearInterval(tick);const t=curT();if(!t){X=null;saveX(
 
 /* ================= النتيجة ================= */
 function resultView(){const idx=lastResult??DB.attempts.length-1,a=DB.attempts[idx];if(!a)return go('home');
-  const t=TESTS.find(x=>x.id===a.tid),ti=TESTS.indexOf(t),nx=ti>=0?nextInTrack(ti):-1,bio=byUnit(atTr(a));
+  const t=TESTS.find(x=>x.id===a.tid),ti=TESTS.indexOf(t),nx=ti>=0?nextInTrack(ti):-1,bio=byUnit(atTr(a)),uw=unitW(atTr(a));
   const grp=key=>{const m={};a.items.forEach(it=>{const k=key(it);if(!k)return;(m[k]??=[0,0]);m[k][1]++;if(it.ok)m[k][0]++});return Object.entries(m)};
   const types=grp(it=>it.t).concat(grp(it=>it.c?'أسئلة المقارنة':null)),skills=grp(it=>it.k).map(([k,[c,n]])=>({k,c,n,p:Math.round(c/n*100)})).filter(s=>s.p<100).sort((x,y)=>x.p-y.p);
-  const msg=a.pct>=90?'أداء ممتاز، واصل!':a.pct>=75?'أداء جيد جداً':a.pct>=60?'أداء جيد، وتستطيع أفضل':'تحتاج إلى مزيد من التدريب';
+  const msg=a.pct>=90?'أداء ممتاز':a.pct>=75?'أداء جيد جداً':a.pct>=60?'أداء جيد، وتستطيع أفضل':'تحتاج إلى مزيد من التدريب';
   $('view').innerHTML=`<section class="band alt"><div class="wrap" style="max-width:1000px">
   <div class="card"><div class="score"><div class="ring" style="background:conic-gradient(${barColor(a.pct)} ${a.pct}%,var(--pane) 0)"><span>${ar(a.pct)}٪</span></div>
    <div style="flex:1;min-width:220px"><p class="small" style="margin:0">${esc(t?fullName(t):a.title)}${DB.student.name?' · '+esc(DB.student.name):''}</p><h2 style="font-size:clamp(28px,4vw,40px)">${msg}</h2>
    <p>${`أجبت إجابة صحيحة عن ${ar(a.score)} من ${ar(a.total)} سؤالاً، في ${fmt(a.sec)} دقيقة.`}</p>
-   <div class="row"><a class="btn wa" href="${waLink()}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><a class="btn" href="#record">سجلي وتحليلي</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div></div></div>
-   <div class="split" style="margin-top:22px"><div><h3>${bio?'النتيجة حسب الوحدة':'النتيجة حسب المجال'}</h3><div class="bars">${types.map(([k,[c,n]])=>bar(k,c,n)).join('')}</div></div>
-   <div><h3>${bio?'وحدات تحتاج مراجعة في هذا الاختبار':'مهارات تحتاج مراجعة في هذا الاختبار'}</h3>${skills.length?`<div class="weak">${skills.slice(0,5).map(s=>`<div class="w ${s.p>=50?'m':''}"><b>${esc(s.k)}</b>أجبت صحيحاً عن ${ar(s.c)} من ${ar(s.n)}<div class="tip">${md(tipOf(s.k))}</div></div>`).join('')}</div>`:'<p>أجبت عن جميع الأسئلة إجابة صحيحة. ممتاز!</p>'}</div></div>
+   <div class="row"><a class="btn wa" href="${waLink(atTr(a))}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><a class="btn" href="#record">سجلي وتحليلي</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div><p class="sendnote">يمكنك إرسال نتيجتك إلى مدرب ${TRK[atTr(a)].subj}${CFG[AUTH[atTr(a)]]?` (${CFG[AUTH[atTr(a)]]})`:''} ليراجعها معك. اضغط «إرسال التقرير عبر واتساب»، فيُفتح واتساب برسالة جاهزة إلى الرقم ${ar(phTxt(atTr(a)))}، ثم اضغط إرسال.</p></div></div>
+   <div class="split" style="margin-top:22px"><div><h3>${uw?'النتيجة حسب الوحدة':'النتيجة حسب المجال'}</h3><div class="bars">${types.map(([k,[c,n]])=>bar(k,c,n)).join('')}</div></div>
+   <div><h3>${uw?'وحدات تحتاج مراجعة في هذا الاختبار':'مهارات تحتاج مراجعة في هذا الاختبار'}</h3>${skills.length?`<div class="weak">${skills.slice(0,5).map(s=>`<div class="w ${s.p>=50?'m':''}"><b>${esc(s.k)}</b>أجبت صحيحاً عن ${ar(s.c)} من ${ar(s.n)}<div class="tip">${md(tipOf(s.k))}</div></div>`).join('')}</div>`:'<p>أجبت عن جميع الأسئلة إجابة صحيحة.</p>'}</div></div>
   </div>
   <h2 style="margin-top:28px">مراجعة الإجابات</h2>
   <div class="tabs"><button class="on" data-rf="all">الكل</button><button data-rf="no">الخاطئة وغير المجاب عنها</button></div>
@@ -295,27 +334,27 @@ function resultView(){const idx=lastResult??DB.attempts.length-1,a=DB.attempts[i
 
 /* ================= السجل ================= */
 let recTr=null;
-function record(){if(!recTr){const l=DB.attempts[DB.attempts.length-1];recTr=l?atTr(l):'tahsili'}const s=stats(recTr),st=DB.student,TL=inTrack(recTr),bio=byUnit(recTr),U=bio?'الوحدة':'المهارة';
+function record(){if(!recTr){const l=DB.attempts[DB.attempts.length-1];recTr=l?atTr(l):'tahsili'}const s=stats(recTr),st=DB.student,TL=inTrack(recTr),bio=unitW(recTr),U=bio?'الوحدة':'المهارة';
   $('view').innerHTML=`<section class="band"><div class="wrap">
-  <h2>سجلي وتحليل أدائي</h2>${contactBox()}<p class="small">يُحفظ هذا السجل على هذا الجهاز وهذا المتصفح فقط، ولا يُرسل إلى أي جهة إلا إذا أرسلت التقرير بنفسك.</p>
+  <h2>سجلي وتحليل أدائي</h2>${contactBox(recTr)}<p class="small">يُحفظ هذا السجل على هذا الجهاز وهذا المتصفح فقط، ولا يُرسل إلى أي جهة إلا إذا أرسلت التقرير بنفسك.</p>
   <div class="card alt"><div class="form"><label>اسم الطالب (إلزامي)<input id="sName" value="${esc(st.name)}" autocomplete="name"></label><label>رقم جوال الطالب (إلزامي)<input id="sPhone" type="tel" inputmode="tel" dir="ltr" value="${esc(st.phone||'')}" placeholder="05xxxxxxxx"></label><label>الصف أو المدرسة (اختياري)<input id="sCls" value="${esc(st.cls)}"></label></div>
-   <div class="row" style="margin-top:12px"><a class="btn wa" id="sWa" href="${waLink()}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><button id="sCopy">نسخ التقرير</button><span class="small" id="sMsg"></span></div>
-   <p class="small" style="margin:8px 0 0">يُفتح واتساب برسالة جاهزة فيها نتائج القدرات والتحصيلي معاً إلى الرقم ${ar('+'+CFG.whatsapp)}، وتضغط أنت زر الإرسال.</p></div>
+   <div class="row" style="margin-top:12px"><a class="btn wa" id="sWa" href="${waLink(recTr)}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><button id="sCopy">نسخ التقرير</button><span class="small" id="sMsg"></span></div>
+   <p class="small" style="margin:8px 0 0">يُفتح واتساب برسالة جاهزة فيها نتائجك في ${TRK[recTr].name} إلى الرقم ${ar(phTxt(recTr))}، وتضغط أنت زر الإرسال. لإرسال مادة أخرى اخترها من الأزرار بالأسفل.</p></div>
   <div class="tabs" style="margin-top:18px">${TRL.map(k=>`<button data-tr="${k}" class="${recTr===k?'on':''}">${TRK[k].name}</button>`).join('')}</div>
-  ${!s?`<div class="card" style="margin-top:18px;text-align:center"><img src="img/mascot.svg" alt="" width="140"><h3>لا توجد نتائج بعد في ${TRK[recTr].name}</h3><p>ابدأ أول اختبار، وسيظهر هنا تحليل أدائك ونقاط ضعفك.</p><a class="btn pri" href="#tests">اذهب إلى الاختبارات</a></div>`:`
+  ${!s?`<div class="card" style="margin-top:18px;text-align:center"><h3>لا توجد نتائج بعد في ${TRK[recTr].name}</h3><p>ابدأ أول اختبار، وسيظهر هنا تحليل أدائك ونقاط ضعفك.</p><a class="btn pri" href="#tests">اذهب إلى الاختبارات</a></div>`:`
   <div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.done)} / ${ar(TL.length)}</b><span>اختبارات مختلفة</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div></div>
   <div class="split"><div class="card"><h3>تطور النتائج</h3><div class="prog">${s.at.slice(-12).map(a=>`<div title="${esc(a.title)}"><b>${ar(a.pct)}٪</b><i style="height:${Math.max(4,a.pct)}%;background:${barColor(a.pct)}"></i><span>${ar(TL.findIndex(([t])=>t.id===a.tid)+1)}</span></div>`).join('')}</div><p class="small">رقم الاختبار أسفل كل عمود، لآخر ${ar(Math.min(12,s.n))} محاولات.</p></div>
    <div class="card"><h3>${bio?'الأداء حسب الوحدة':'الأداء حسب المجال'}</h3><div class="bars">${s.types.concat(s.cmp).map(x=>bar(x.k,x.c,x.n)).join('')}</div></div></div>
-  <div class="split" style="margin-top:20px"><div class="card"><h3>نقاط الضعف: ${bio?'وحدات':'مهارات'} تحتاج إلى دعم</h3>${s.weak.length||s.mid.length?`<div class="weak">${s.weak.map(x=>`<div class="w"><b>${esc(x.k)}</b>نسبة الإتقان ${ar(x.p)}٪ (${ar(x.c)} من ${ar(x.n)})<div class="tip">${md(tipOf(x.k))}</div></div>`).join('')}${s.mid.map(x=>`<div class="w m"><b>${esc(x.k)}</b>نسبة الإتقان ${ar(x.p)}٪ تحتاج تثبيتاً<div class="tip">${md(tipOf(x.k))}</div></div>`).join('')}</div>`:'<p>لا توجد نقاط ضعف واضحة حتى الآن. استمر!</p>'}</div>
+  <div class="split" style="margin-top:20px"><div class="card"><h3>نقاط الضعف: ${bio?'وحدات':'مهارات'} تحتاج إلى دعم</h3>${s.weak.length||s.mid.length?`<div class="weak">${s.weak.map(x=>`<div class="w"><b>${esc(x.k)}</b>نسبة الإتقان ${ar(x.p)}٪ (${ar(x.c)} من ${ar(x.n)})<div class="tip">${md(tipOf(x.k))}</div></div>`).join('')}${s.mid.map(x=>`<div class="w m"><b>${esc(x.k)}</b>نسبة الإتقان ${ar(x.p)}٪ تحتاج تثبيتاً<div class="tip">${md(tipOf(x.k))}</div></div>`).join('')}</div>`:'<p>لا توجد نقاط ضعف واضحة حتى الآن.</p>'}</div>
    <div class="card"><h3>نقاط القوة</h3>${s.strong.length?`<div class="row">${s.strong.map(x=>`<span class="st a">${esc(x.k)} ${ar(x.p)}٪</span>`).join('')}</div>`:'<p class="small">تظهر هنا المهارات التي تتقنها (٨٠٪ فأكثر في سؤالين على الأقل).</p>'}</div></div>
   <div class="card" style="margin-top:20px"><h3>${bio?'جميع الوحدات':'جميع المهارات'}</h3><div class="scroll"><table class="skills"><tr><th>${U}</th><th>الصحيح</th><th>النسبة</th><th>الحالة</th></tr>${s.skills.map(x=>`<tr><td>${esc(x.k)}</td><td>${ar(x.c)} من ${ar(x.n)}</td><td>${ar(x.p)}٪</td><td><span class="st ${x.n<2?'f':x.p>=80?'a':x.p>=60?'f':'u'}">${x.n<2?'بيانات قليلة':x.p>=80?'متقنة':x.p>=60?'تحتاج تثبيتاً':'تحتاج دعماً'}</span></td></tr>`).join('')}</table></div></div>
   <div class="card" style="margin-top:20px"><h3>سجل المحاولات</h3><div class="scroll"><table class="rv"><tr><th>الاختبار</th><th>التاريخ</th><th>النتيجة</th><th>الوقت</th><th></th></tr>${DB.attempts.map((a,i)=>atTr(a)!==recTr?'':`<tr><td>${esc(a.title)}</td><td>${dstr(a.ts)}</td><td><span class="st ${a.pct>=80?'a':a.pct>=60?'f':'u'}">${ar(a.pct)}٪</span> <span class="small">(${ar(a.score)}/${ar(a.total)})</span></td><td>${fmt(a.sec)}</td><td><button data-v="${i}" style="min-height:38px;padding:4px 12px">التفاصيل</button></td></tr>`).reverse().join('')}</table></div>
    <div class="row" style="margin-top:14px"><button id="sClear" style="color:var(--bad)">مسح السجل</button></div></div>`}
   </div></section>`;
-  const upd=()=>{DB.student={name:$('sName').value.trim().replace(/\s+/g,' '),cls:$('sCls').value.trim(),phone:normPhone($('sPhone').value)||$('sPhone').value.trim()};saveDB();$('sWa').href=waLink()};
+  const upd=()=>{DB.student={name:$('sName').value.trim().replace(/\s+/g,' '),cls:$('sCls').value.trim(),phone:normPhone($('sPhone').value)||$('sPhone').value.trim()};saveDB();$('sWa').href=waLink(recTr)};
   $('sName').oninput=upd;$('sCls').oninput=upd;$('sPhone').oninput=upd;
   $('sWa').onclick=e=>{if(!nameOK(DB.student.name)){e.preventDefault();$('sMsg').textContent='اكتب اسمك (اسمين على الأقل) أولاً ليظهر في التقرير.';$('sName').focus()}else if(!normPhone(DB.student.phone)){e.preventDefault();$('sMsg').textContent='اكتب رقم جوال صحيحاً يبدأ بـ 05.';$('sPhone').focus()}};
-  $('sCopy').onclick=async()=>{try{await navigator.clipboard.writeText(reportText());$('sMsg').textContent='نُسخ التقرير.'}catch(e){modal(`<h3>نص التقرير</h3><textarea style="width:100%;height:280px;font:inherit" readonly>${esc(reportText())}</textarea>`,[['إغلاق']])}};
+  $('sCopy').onclick=async()=>{try{await navigator.clipboard.writeText(reportText(recTr));$('sMsg').textContent='نُسخ التقرير.'}catch(e){modal(`<h3>نص التقرير</h3><textarea style="width:100%;height:280px;font:inherit" readonly>${esc(reportText())}</textarea>`,[['إغلاق']])}};
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{lastResult=+b.dataset.v;go('result')});
   document.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{recTr=b.dataset.tr;record()});
   $('sClear')&&($('sClear').onclick=()=>modal('<h3>مسح السجل؟</h3><p>ستُحذف جميع نتائجك المحفوظة على هذا الجهاز نهائياً.</p>',[['رجوع'],['مسح السجل','pri',()=>{DB.attempts=[];saveDB();lastResult=null;record()}]]))}
