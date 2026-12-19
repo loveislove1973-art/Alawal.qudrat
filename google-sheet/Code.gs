@@ -24,10 +24,10 @@ const SHEETS = {
   log:      { name: 'السجل',     head: ['التاريخ والوقت', 'الحدث', 'اسم الطالب', 'الجوال', 'الصف أو المدرسة', 'المسار', 'الاختبار', 'الدرجة', 'النسبة ٪', 'المدة (دقيقة)', 'وحدات ضعيفة', 'الجهاز'] },
   students: { name: 'الطلاب',    head: ['الجوال', 'اسم الطالب', 'الصف أو المدرسة', 'أول دخول', 'آخر نشاط', 'عدد الاختبارات', 'آخر اختبار', 'آخر نتيجة ٪'] },
   lessons:  { name: 'الشروحات',   head: ['المعرف', 'المادة', 'الوحدة أو الفصل', 'عنوان الدرس', 'رابط الفيديو', 'الترتيب', 'أضافه', 'تاريخ الإضافة'] },
-  users:    { name: 'المستخدمون', head: ['اسم المستخدم', 'الاسم', 'الدور', 'المواد', 'الحالة', 'الملح', 'كلمة المرور (مشفرة)', 'تاريخ الإضافة', 'آخر دخول', 'الجوال', 'كلمة مرور مؤقتة'] },
+  users:    { name: 'المستخدمون', head: ['اسم المستخدم', 'الاسم', 'الدور', 'المواد', 'الحالة', 'الملح', 'كلمة المرور (مشفرة)', 'تاريخ الإضافة', 'آخر دخول', 'الجوال', 'كلمة مرور مؤقتة', 'يظهر في الرئيسية'] },
 };
 const LS = { id: 0, track: 1, unit: 2, title: 3, url: 4, order: 5, by: 6, created: 7 };
-const U = { user: 0, name: 1, role: 2, tracks: 3, active: 4, salt: 5, hash: 6, created: 7, last: 8, phone: 9, temp: 10 };
+const U = { user: 0, name: 1, role: 2, tracks: 3, active: 4, salt: 5, hash: 6, created: 7, last: 8, phone: 9, temp: 10, show: 11 };
 const ADMIN = 'مشرف', COACH = 'مدرب', ON = 'نشط', OFF = 'موقوف';
 const SESSION_SEC = 6 * 3600;   // مدة الجلسة: ست ساعات من آخر استخدام
 const MAX_FAILS = 5;            // بعد خمس محاولات خاطئة يُقفل الحساب عشر دقائق
@@ -131,6 +131,7 @@ function pub_(r) {
     active: String(r[U.active]) !== OFF,
     phone: String(r[U.phone] || '').replace(/^'/, ''),
     mustChange: String(r[U.temp] || '') === 'نعم',
+    show: String(r[U.show] || '') !== 'لا',
     last: r[U.last] instanceof Date ? Utilities.formatDate(r[U.last], Session.getScriptTimeZone(), 'yyyy/MM/dd HH:mm') : String(r[U.last] || ''),
   };
 }
@@ -148,13 +149,15 @@ function session_(token) {
 
 function api_(d) {
   // صاحب كلمة المرور المؤقتة لا يصل إلى شيء قبل أن يغيّرها
-  if (['saveUser', 'users', 'results', 'saveLesson', 'deleteLesson'].indexOf(d.action) >= 0) {
+  if (['saveUser', 'deleteUser', 'users', 'results', 'saveLesson', 'deleteLesson'].indexOf(d.action) >= 0) {
     const u = session_(d.token);
     if (String(u.r[U.temp] || '') === 'نعم') throw new Error('غيّر كلمة المرور المؤقتة أولاً');
   }
   switch (d.action) {
     case 'login': return login_(d);
     case 'lessons': return { ok: true, lessons: lessons_() };
+    case 'team': return { ok: true, team: team_() };
+    case 'deleteUser': return deleteUser_(session_(d.token), String(d.username || ''));
     case 'saveLesson': return saveLesson_(session_(d.token), d.lesson || {});
     case 'deleteLesson': return deleteLesson_(session_(d.token), String(d.id || ''));
     case 'logout': CacheService.getScriptCache().remove('s:' + d.token); return { ok: true };
@@ -237,10 +240,32 @@ function saveUser_(me, v) {
     const r = ex ? ex.r.slice() : [username, '', '', '', ON, '', '', new Date(), '', '', ''];
     while (r.length < SHEETS.users.head.length) r.push('');
     r[U.phone] = phone ? "'" + phone : '';
+    r[U.show] = v.show === false ? 'لا' : '';
     r[U.name] = clean_(name); r[U.role] = role; r[U.tracks] = clean_(tracks.join('|')); r[U.active] = v.active === false ? OFF : ON;
     if (pass) { r[U.salt] = newSalt_(); r[U.hash] = hash_(pass, r[U.salt]); r[U.temp] = self ? '' : 'نعم'; }
     if (ex) sh.getRange(ex.row, 1, 1, r.length).setValues([r]); else sh.appendRow(r);
     return { ok: true, user: pub_(r) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// المدربون النشطون للصفحة الرئيسية: الاسم والمواد فقط
+function team_() {
+  return users_().filter(x => String(x.r[U.role]) === COACH && String(x.r[U.active]) !== OFF && String(x.r[U.show] || '') !== 'لا')
+    .map(x => ({ name: String(x.r[U.name]), tracks: String(x.r[U.tracks] || '').split('|').filter(String) }));
+}
+
+function deleteUser_(me, username) {
+  admin_(me);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ex = findUser_(username);
+    if (!ex) return { ok: true };
+    if (ex.row === me.row) throw new Error('لا يمكنك حذف حسابك');
+    sheet_('users').deleteRow(ex.row);
+    return { ok: true };
   } finally {
     lock.releaseLock();
   }

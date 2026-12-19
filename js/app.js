@@ -24,7 +24,17 @@ const waContact=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent((tr?'ال
 const phTxt=tr=>'0'+ph(tr).slice(3);
 const phoneTxt='0'+CFG.whatsapp.slice(3);
 const contactBox=tr=>`<div class="contact"><b>${tr?'للتواصل في '+TRK[tr].name:'للتواصل مع مشرف المنصة'}</b><div class="row"><a class="btn wa" href="${waContact(tr)}" target="_blank" rel="noopener">مراسلة عبر واتساب</a><a class="btn" href="tel:+${ph(tr)}">اتصال</a></div><span class="small" dir="ltr">${ar(phTxt(tr))}</span></div>`;
-const teamBox=dark=>`<div class="team ${dark?'dk':''}"><div><span>${CFG.authorTitle}</span><b>${CFG.author}</b><small>${CFG.authorRole}</small><em>إعداد المادة العلمية والاختبارات: القدرات (الكمي) والتحصيلي (الرياضيات)</em></div><div><span>فريق عمل الأحياء</span><b>${CFG.bioAuthor.replace('أ. ','الأستاذ ')}</b><small>المادة العلمية لاختبارات الأحياء</small></div><div><span>القدرات، القسم اللفظي</span><b>${CFG.verbalAuthor.replace('د. ','الدكتور ')}</b><small>المادة العلمية لاختبارات اللفظي</small></div><div><span>التحصيلي، الكيمياء والفيزياء</span><b>${CFG.chemAuthor.replace('أ. ','الأستاذ ')}</b><small>المادة العلمية لاختبارات الكيمياء، ومتابعة تقارير الفيزياء</small></div><div class="dev"><span>برمجة المنصة</span><b>${CFG.dev.replace('م. ','المهندسة ')}</b></div></div>`;
+/* فريق المدربين: يُقرأ من ورقة «المستخدمون» في جدول Google. الأسماء التالية تظهر فقط إذا تعذّر الوصول إلى الجدول */
+const TEAM_STATIC=[{name:'أ. ياسر شحاتة',tracks:['التحصيلي، الأحياء']},{name:'د. عصام قرني',tracks:['القدرات، القسم اللفظي']},{name:'أ. أحمد الدكروري',tracks:['التحصيلي، الكيمياء','التحصيلي، الفيزياء']}];
+const trLabel=tracks=>{const g={};tracks.forEach(t=>{const [a,b]=t.split('، ');(g[a]??=[]).push(b||'')});return Object.entries(g).map(([a,b])=>b.filter(Boolean).length?a+'، '+b.filter(Boolean).join(' و'):a).join('؛ ')};
+const titled=n=>String(n||'').replace(/^أ\.\s*/,'الأستاذ ').replace(/^د\.\s*/,'الدكتور ').replace(/^م\.\s*/,'المهندس ');
+const teamList=()=>{const L=TEAM&&Array.isArray(TEAM.list)?TEAM.list:TEAM_STATIC,ix=t=>Math.min(...t.tracks.map(x=>{const i=TRL.findIndex(k=>TRK[k].name===x);return i<0?99:i}),99);return L.slice().sort((a,b)=>ix(a)-ix(b))};
+const teamBox=dark=>`<div class="team ${dark?'dk':''}" data-team="${dark?1:0}"><div><span>${CFG.authorTitle}</span><b>${CFG.author}</b><small>${CFG.authorRole}</small><em>إعداد المادة العلمية والاختبارات: القدرات (الكمي) والتحصيلي (الرياضيات)</em></div>${teamList().map(c=>`<div><span>${esc(trLabel(c.tracks))}</span><b>${esc(titled(c.name))}</b><small>${c.tracks.length>1?'مدرب المواد':'مدرب المادة'}</small></div>`).join('')}<div class="dev"><span>برمجة المنصة</span><b>${CFG.dev.replace('م. ','المهندسة ')}</b></div></div>`;
+let TEAM=null,teamAsked=false;
+const coachOf=tr=>{if(!TEAM||!Array.isArray(TEAM.list))return CFG[AUTH[tr]];const L=TEAM.list.filter(c=>c.tracks.includes(TRK[tr].name));return L.length?L.map(c=>c.name).join(' و'):AUTH[tr]==='author'?CFG.author:''};
+function paintTeam(){document.querySelectorAll('[data-team]').forEach(el=>{el.outerHTML=teamBox(el.dataset.team==='1')});const f=document.getElementById('footTeam');if(f)f.textContent=teamList().map(c=>trLabel(c.tracks)+': '+titled(c.name)).join(' · ')}
+async function refreshTeam(force){if(teamAsked&&!force)return;teamAsked=true;
+  try{const l=(await api('team')).team;const ch=JSON.stringify(l)!==JSON.stringify(TEAM&&TEAM.list);TEAM={t:Date.now(),list:l};save('alawal-team',TEAM);if(ch){paintTeam();const h=location.hash.slice(1);if(/^(home|g-|t-)/.test(h)||!h)route()}}catch(e){}}
 const fullName=t=>TRK[trOf(t)].short+' · '+t.title;
 const LS='alawal-qudrat-v1',LX='alawal-exam-v1';
 const LET=['أ','ب','ج','د'];
@@ -264,12 +274,14 @@ async function usersTab(){const B=$('sBody');
   B.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><p class="small" style="margin:0">المدرب يرى نتائج المواد المحددة له فقط، والمشرف يرى كل المواد ويدير الحسابات.</p><button class="pri" id="uNew">إضافة مدرب</button></div>
    <div id="uForm"></div>
    <div class="tscroll"><table class="stbl"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الجوال</th><th>الدور</th><th>المواد</th><th>الحالة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
-   ${SF.users.map((x,i)=>`<tr class="${x.active?'':'off'}"><td>${esc(x.name)}</td><td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone||'')}</td><td>${esc(x.role)}${x.mustChange?' <small class="small">(لم يغيّر المؤقتة)</small>':''}</td><td>${x.role==='مشرف'?'كل المواد':esc(x.tracks.join('، '))}</td><td>${x.active?'نشط':'موقوف'}</td><td dir="ltr">${esc(x.last)}</td><td><button class="sm" data-u="${i}">تعديل</button>${x.username.toLowerCase()!==me?` <button class="sm" data-rs="${i}">كلمة مرور جديدة</button> <button class="sm" data-tg="${i}">${x.active?'إيقاف':'تفعيل'}</button>`:''}</td></tr>`).join('')}
+   ${SF.users.map((x,i)=>`<tr class="${x.active?'':'off'}"><td>${esc(x.name)}</td><td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone||'')}</td><td>${esc(x.role)}${x.mustChange?' <small class="small">(لم يغيّر المؤقتة)</small>':''}</td><td>${x.role==='مشرف'?'كل المواد':esc(x.tracks.join('، '))}</td><td>${x.active?'نشط':'موقوف'}</td><td dir="ltr">${esc(x.last)}</td><td><button class="sm" data-u="${i}">تعديل</button>${x.username.toLowerCase()!==me?` <button class="sm" data-rs="${i}">كلمة مرور جديدة</button> <button class="sm" data-tg="${i}">${x.active?'إيقاف':'تفعيل'}</button> <button class="sm" data-del="${i}">حذف</button>`:''}</td></tr>`).join('')}
    </tbody></table></div>`;
   $('uNew').onclick=()=>{SF.edit={isNew:true,username:'',name:'',role:'مدرب',tracks:[],active:true};userForm()};
   B.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{SF.edit=Object.assign({isNew:false},SF.users[+b.dataset.u]);userForm()});
   B.querySelectorAll('[data-tg]').forEach(b=>b.onclick=async()=>{const x=SF.users[+b.dataset.tg];b.disabled=true;
-    try{await api('saveUser',{user:Object.assign({},x,{isNew:false,active:!x.active,password:''})});SF.users=null;usersTab()}catch(e){b.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}});
+    try{await api('saveUser',{user:Object.assign({},x,{isNew:false,active:!x.active,password:''})});SF.users=null;refreshTeam(true);usersTab()}catch(e){b.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}});
+  B.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const x=SF.users[+b.dataset.del];
+    modal(`<h3>حذف ${esc(x.name)}</h3><p>سيُحذف الحساب نهائياً، ويختفي اسمه من فريق المدربين في الصفحة الرئيسية. نتائج الطلاب لا تتأثر. إذا أردت منعه مؤقتاً فاستعمل «إيقاف» بدلاً من الحذف.</p>`,[['رجوع'],['حذف','pri',async()=>{try{await api('deleteUser',{username:x.username});SF.users=null;refreshTeam(true);usersTab()}catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]])});
   B.querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>{const x=SF.users[+b.dataset.rs];
     modal(`<h3>إعادة تعيين كلمة المرور</h3><p>ستُنشأ كلمة مرور مؤقتة جديدة لـ ${esc(x.name)}، وتتوقف كلمته الحالية. ترسلها له على واتساب، ويغيّرها عند دخوله.</p>`,[['رجوع'],['إعادة التعيين','pri',async()=>{
       const pass=genPass();try{const j=await api('saveUser',{user:Object.assign({},x,{isNew:false,password:pass})});SF.users=null;await usersTab();credCard(j.user,pass,false)}catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]])});
@@ -286,14 +298,15 @@ function userForm(){const v=SF.edit,box=$('uForm'),me=staffS().user.username.toL
    </div>
    <fieldset class="utr" id="uTr" ${v.role==='مشرف'?'hidden':''}><legend>المواد التي يرى نتائجها</legend>${allTrackNames().map(t=>`<label><input type="checkbox" value="${esc(t)}" ${v.tracks.includes(t)?'checked':''}> ${esc(t)}</label>`).join('')}</fieldset>
    <label class="uact"><input type="checkbox" id="uAct" ${v.active?'checked':''} ${self?'disabled':''}> الحساب نشط</label>
+   <label class="uact" id="uShowL" ${v.role==='مشرف'?'hidden':''}><input type="checkbox" id="uShow" ${v.show!==false?'checked':''}> يظهر اسمه ومادته في فريق المدربين بالصفحة الرئيسية</label>
    <p class="small">بعد الحفظ يظهر زر يرسل للمدرب على واتساب رابط الدخول واسم المستخدم وكلمة المرور المؤقتة. وعند أول دخول تطلب منه المنصة كلمة مرور جديدة.</p>
    <p class="small err" id="uErr" role="alert"></p>
    <div class="row"><button type="button" id="uCancel">إلغاء</button><button class="pri" type="submit" id="uSave">حفظ</button></div></form>`;
-  $('uRole').onchange=e=>$('uTr').hidden=e.target.value==='مشرف';
+  $('uRole').onchange=e=>{$('uTr').hidden=$('uShowL').hidden=e.target.value==='مشرف'};
   $('uGen').onclick=()=>{$('uPass').value=genPass()};
   $('uCancel').onclick=()=>{SF.edit=null;box.innerHTML=''};
   $('uF').onsubmit=async e=>{e.preventDefault();const b=$('uSave'),er=$('uErr');
-    const user={isNew:v.isNew,username:$('uUser').value.trim(),name:$('uName').value.trim(),role:$('uRole').value,tracks:[...box.querySelectorAll('#uTr input:checked')].map(i=>i.value),active:$('uAct').checked,password:$('uPass').value.trim(),phone:$('uPhone').value.trim()};
+    const user={isNew:v.isNew,username:$('uUser').value.trim(),name:$('uName').value.trim(),role:$('uRole').value,tracks:[...box.querySelectorAll('#uTr input:checked')].map(i=>i.value),active:$('uAct').checked,show:$('uShow').checked,password:$('uPass').value.trim(),phone:$('uPhone').value.trim()};
     if(user.phone&&!normPhone(user.phone)){er.textContent='رقم الجوال يبدأ بـ 05 ويتكون من 10 أرقام.';return}
     if(user.role==='مشرف')user.tracks=[];
     if(!user.name){er.textContent='اكتب الاسم.';return}
@@ -303,7 +316,7 @@ function userForm(){const v=SF.edit,box=$('uForm'),me=staffS().user.username.toL
     if(user.password&&user.password.length<6){er.textContent='كلمة المرور 6 أحرف على الأقل.';return}
     b.disabled=true;b.textContent='جارٍ الحفظ...';er.textContent='';
     const self=!v.isNew&&user.username.toLowerCase()===me;
-    try{const j=await api('saveUser',{user});SF.edit=null;SF.users=null;await usersTab();if(user.password&&!self)credCard(j.user,user.password,v.isNew)}catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
+    try{const j=await api('saveUser',{user});SF.edit=null;SF.users=null;refreshTeam(true);await usersTab();if(user.password&&!self)credCard(j.user,user.password,v.isNew)}catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
   box.scrollIntoView({block:'nearest'});$(v.isNew?'uName':'uPass').focus()}
 
 function credCard(u,pass,isNew){const msg=credMsg(u,pass,isNew),ph=normPhone(u.phone),wa=`https://wa.me/${ph?'966'+ph.slice(1):''}?text=${encodeURIComponent(msg)}`;
@@ -435,7 +448,7 @@ const SEC={
  tmath:{h:'اختبارات التحصيلي المحاكية، الرياضيات',d:L=>`${nTests(L.length)} محاكياً، ${ar(30)} سؤالاً لكل اختبار في ${ar(40)} دقيقة، وهي الاختبارات المحاكية في كتاب «الأول في التحصيلي، الرياضيات»، وتغطي الصفوف الثلاثة للمرحلة الثانوية. إعداد المادة العلمية والاختبارات: ${CFG.author}.`},
  tchem:{h:'اختبارات التحصيلي، الكيمياء',d:L=>`${nTests(L.length)} على أبواب مذكرة التحصيلي في الكيمياء، من مقدمة علم الكيمياء إلى المركبات العضوية الحيوية، وفيها ${ar(L.reduce((a,[t])=>a+t.questions.length,0))} سؤالاً. لكل سؤال دقيقة واحدة. المادة العلمية: ${CFG.chemAuthor}.`},
  qudrat:{h:'اختبارات القدرات، القسم الكمي',d:L=>`${nTests(L.length)} محاكية من بنوك أسئلة سلسلة الأول، مع لوحة القوانين الهندسية طوال الاختبار. إعداد المادة العلمية والاختبارات: ${CFG.author}.`},
- tphys:{h:'اختبارات التحصيلي، الفيزياء',d:L=>`${nTests(L.length)}، في كل اختبار ${ar(25)} سؤالاً و${ar(25)} دقيقة، من كتب الفيزياء الثلاثة في المرحلة الثانوية: الحركة والقوى والطاقة، والحرارة والموجات والضوء، والكهرباء والمغناطيسية والفيزياء الحديثة. مدرب المادة: ${CFG.physAuthor}. خذ تسارع الجاذبية <span dir="ltr">g = ${ar(10)} m/s²</span> ما لم يذكر السؤال غير ذلك.`},
+ tphys:{h:'اختبارات التحصيلي، الفيزياء',d:L=>`${nTests(L.length)}، في كل اختبار ${ar(25)} سؤالاً و${ar(25)} دقيقة، من كتب الفيزياء الثلاثة في المرحلة الثانوية: الحركة والقوى والطاقة، والحرارة والموجات والضوء، والكهرباء والمغناطيسية والفيزياء الحديثة. ${coachOf('tphys')?'مدرب المادة: '+coachOf('tphys')+'.':''} خذ تسارع الجاذبية <span dir="ltr">g = ${ar(10)} m/s²</span> ما لم يذكر السؤال غير ذلك.`},
  qverbal:{h:'اختبارات القدرات، القسم اللفظي',d:L=>`${nTests(L.length)} في استيعاب المقروء والتناظر اللفظي والخطأ السياقي وإكمال الجمل والمفردة الشاذة، وفيها ${ar(L.reduce((a,[t])=>a+t.questions.length,0))} سؤالاً. المادة العلمية: ${CFG.verbalAuthor}.`}};
 function trackSection(tr,alt,top=''){const L=inTrack(tr),T=TRK[tr];if(!L.length)return '';
   return `<section class="band ${alt?'alt':''}" id="sec-${tr}" style="padding-top:clamp(28px,4vw,48px)"><div class="wrap">${top}
@@ -653,6 +666,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&$('modal').innerHTML){$('mod
   const N=curT().questions.length;if(e.key==='ArrowLeft'&&X.cur<N-1){X.cur++;saveX();examView()}else if(e.key==='ArrowRight'&&X.cur>0){X.cur--;saveX();examView()}});
 let lastWide=innerWidth>=1200;addEventListener('resize',()=>{const w=innerWidth>=1200;if(w!==lastWide&&location.hash==='#exam'&&X&&X.screen==='exam')examView();lastWide=w});
 
+TEAM=load('alawal-team',null);
 flushSheet();
-route();
+route();paintTeam();refreshTeam();
 }
