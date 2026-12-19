@@ -148,17 +148,267 @@ function reportText(only){const st=DB.student;const L=[];
   return L.join('\n')}
 const waLink=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent(reportText(tr))}`;
 
+/* ================= المشرف والمدربون ================= */
+/* دخول المشرف والمدربين. التحقق من كلمة المرور يتم في سكربت Google (google-sheet/Code.gs)، ولا تُحفظ كلمات المرور في ملفات المنصة. */
+const STAFF_KEY='alawal-staff';
+let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''}};
+const staffS=()=>{try{const v=JSON.parse(sessionStorage.getItem(STAFF_KEY)||'null');return v&&v.token&&v.user&&v.user.name!=null?v:null}catch(e){return null}};
+const staffSave=s=>s?sessionStorage.setItem(STAFF_KEY,JSON.stringify(s)):sessionStorage.removeItem(STAFF_KEY);
+const isAdmin=()=>staffS()?.user?.role==='مشرف';
+const allTrackNames=()=>TRL.map(t=>TRK[t].name);
+
+async function api(action,data){
+  if(!CFG.sheetUrl)throw new Error('رابط جدول Google غير مضبوط في الإعدادات');
+  let r;
+  try{r=await fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action,token:staffS()?.token},data||{}))})}
+  catch(e){throw new Error('تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم حاول مرة أخرى')}
+  let j;try{j=await r.json()}catch(e){throw new Error('رد غير متوقع من الخادم. تأكد من نشر النسخة الجديدة من سكربت Google')}
+  if(action!=='login'&&j.ok&&j.n!=null&&!j.token)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. انشر إصداراً جديداً من السكربت.');
+  if(!j.ok){if(/انتهت الجلسة|موقوف/.test(j.error||'')&&action!=='login'){staffSave(null);SF.rows=SF.users=null}throw new Error(j.error||'حدث خطأ')}
+  return j}
+
+const genPass=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let p='';const r=crypto.getRandomValues(new Uint32Array(8));for(const x of r)p+=a[x%a.length];return p};
+const staffLink=()=>location.href.split('#')[0]+'#staff';
+function credMsg(u,pass,isNew){return `السلام عليكم ${u.name}\n${isNew?'تم إنشاء حسابك':'تم تغيير كلمة مرور حسابك'} في منصة الأول${u.role==='مدرب'?' (مدرب '+u.tracks.join('، ')+')':''}.\n\nرابط الدخول: ${staffLink()}\nاسم المستخدم: ${u.username}\nكلمة المرور المؤقتة: ${pass}\n\nعند أول دخول ستطلب منك المنصة كتابة كلمة مرور جديدة خاصة بك.`}
+let tmpPass='';
+function staffView(){const s=staffS();if(!s)return staffLogin();s.user.mustChange?forceChange():staffPanel()}
+function forceChange(){const u=staffS().user;$('view').innerHTML=`<section class="login"><div class="lbox">
+  <h1>كلمة مرور جديدة</h1>
+  <p class="lsub">مرحباً ${esc(u.name)}. دخلت بكلمة مرور مؤقتة، فاكتب كلمة مرور خاصة بك قبل فتح لوحتك. لا تشاركها مع أحد.</p>
+  <form id="fcF" class="sform" novalidate>
+   ${tmpPass?'':`<label>كلمة المرور المؤقتة<input id="fcO" type="password" dir="ltr" autocomplete="current-password"></label>`}
+   <label>كلمة المرور الجديدة (6 أحرف على الأقل)<input id="fcN" type="password" dir="ltr" autocomplete="new-password"></label>
+   <label>أعد كتابة كلمة المرور الجديدة<input id="fcN2" type="password" dir="ltr" autocomplete="new-password"></label>
+   <p class="small err" id="fcE" role="alert"></p>
+   <button class="pri lgo" type="submit" id="fcS">حفظ ومتابعة</button>
+  </form><p class="small"><a href="#staff" id="fcOut">خروج</a></p></div></section>`;
+  $('fcOut').onclick=e=>{e.preventDefault();api('logout').catch(()=>{});staffSave(null);tmpPass='';staffLogin()};
+  $('fcF').onsubmit=async e=>{e.preventDefault();const o=tmpPass||$('fcO').value,n=$('fcN').value,er=$('fcE'),b=$('fcS');
+    if(n.length<6){er.textContent='كلمة المرور الجديدة 6 أحرف على الأقل.';return}
+    if(n!==$('fcN2').value){er.textContent='كلمتا المرور غير متطابقتين.';return}
+    if(n===o){er.textContent='اختر كلمة مرور غير المؤقتة.';return}
+    b.disabled=true;er.textContent='';
+    try{await api('password',{old:o,password:n});const s=staffS();s.user.mustChange=false;staffSave(s);tmpPass='';staffPanel()}catch(x){er.textContent=x.message;b.disabled=false}};
+  $(tmpPass?'fcN':'fcO').focus()}
+
+function staffLogin(){$('view').innerHTML=`<section class="login"><div class="lbox">
+  <div class="llogos"><img src="img/logo.png" alt="شعار منصة الأول" width="72" height="72"></div>
+  <h1>دخول المشرفين والمدربين</h1>
+  <p class="lsub">هذه الصفحة لمشرف المنصة ومدربي المواد. يحصل كل مدرب على اسم المستخدم وكلمة المرور من مشرف المنصة.</p>
+  <form id="sForm" class="sform" novalidate>
+   <label>اسم المستخدم<input id="sUser" dir="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+   <label>كلمة المرور<input id="sPass" type="password" dir="ltr" autocomplete="current-password"></label>
+   <p class="small err" id="sErr" role="alert"></p>
+   <button class="pri lgo" type="submit" id="sGo">دخول</button>
+  </form>
+  <p class="small"><a href="#" id="sForgot">نسيت كلمة المرور؟</a></p>
+  <p class="small" id="sForgotT" hidden>المدرب: اضغط الزر لترسل طلباً إلى مشرف المنصة على واتساب، فيرسل لك كلمة مرور مؤقتة جديدة.<br><a class="btn wa" id="sForgotWa" target="_blank" rel="noopener" href="#">طلب كلمة مرور جديدة عبر واتساب</a><br>مشرف المنصة: افتح جدول Google، ومن قائمة «منصة الأول» اختر «إنشاء حساب المشرف أو تغيير كلمة مروره».</p>
+  <p class="small"><a href="#login">الرجوع إلى صفحة الطالب</a></p>
+ </div></section>`;
+  const fwa=()=>`https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent('السلام عليكم، أنا مدرب في منصة الأول ونسيت كلمة المرور.\nاسم المستخدم: '+($('sUser').value.trim()||'(اكتبه هنا)')+'\nأرجو إرسال كلمة مرور مؤقتة جديدة.')}`;
+  $('sForgot').onclick=e=>{e.preventDefault();$('sForgotT').hidden=false;$('sForgotWa').href=fwa()};
+  $('sForgotWa').onclick=()=>{$('sForgotWa').href=fwa()};
+  $('sForm').onsubmit=async e=>{e.preventDefault();const u=$('sUser').value.trim(),p=$('sPass').value,er=$('sErr'),b=$('sGo');
+    if(!u||!p){er.textContent='اكتب اسم المستخدم وكلمة المرور.';return}
+    b.disabled=true;b.textContent='جارٍ التحقق...';er.textContent='';
+    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''}};staffView()}
+    catch(x){er.textContent=x.message;b.disabled=false;b.textContent='دخول'}};
+  $('sUser').focus()}
+
+function staffPanel(){const s=staffS(),u=s.user,adm=isAdmin();
+  $('view').innerHTML=`<section class="band staff"><div class="wrap">
+   <div class="shead"><div><h1>${adm?'لوحة المشرف':'لوحة المدرب'}</h1><p class="small">${esc(u.name)} (<span dir="ltr">${esc(u.username)}</span>)${adm?' · كل المواد':' · '+esc(u.tracks.join('، '))}</p></div>
+    <div class="row"><button id="sPw">تغيير كلمة المرور</button><button id="sOut">خروج</button></div></div>
+   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button>${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
+   <div id="sBody"></div></div></section>`;
+  $('sOut').onclick=async()=>{try{await api('logout')}catch(e){}staffSave(null);go('login')};
+  $('sPw').onclick=passForm;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;staffPanel()});
+  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='vid')vidTab();else resultsTab()}
+
+function staffErr(m){$('sBody').innerHTML=`<div class="card"><p class="err">${esc(m)}</p>${staffS()?'<button id="sRetry">إعادة المحاولة</button>':'<button id="sRe">تسجيل الدخول</button>'}</div>`;
+  const a=$('sRetry'),b=$('sRe');if(a)a.onclick=()=>{SF.rows=SF.users=null;staffPanel()};if(b)b.onclick=()=>staffView()}
+
+async function resultsTab(){const B=$('sBody');
+  if(!SF.rows){B.innerHTML='<p class="loading">جارٍ تحميل النتائج...</p>';try{SF.rows=(await api('results')).rows}catch(e){return staffErr(e.message)}}
+  const u=staffS().user,tracks=isAdmin()?[...new Set([...allTrackNames(),...SF.rows.map(r=>r.track)])]:u.tracks,f=SF.f;
+  const inTr=SF.rows.filter(r=>!f.track||r.track===f.track),testsL=[...new Set(inTr.map(r=>r.test))];
+  if(f.test&&!testsL.includes(f.test))f.test='';
+  const q=f.q.trim(),rows=inTr.filter(r=>(!f.test||r.test===f.test)&&(!q||r.name.includes(q)||toEn(r.phone).includes(toEn(q))));
+  const pcts=rows.map(r=>Number(r.pct)).filter(n=>!isNaN(n)),avg=pcts.length?Math.round(pcts.reduce((a,b)=>a+b,0)/pcts.length):null,stu=new Set(rows.map(r=>r.phone||r.name)).size;
+  B.innerHTML=`<div class="sfilter">
+    <label>المادة<select id="fTr"><option value="">${isAdmin()?'كل المواد':'كل موادي'}</option>${tracks.map(t=>`<option ${t===f.track?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
+    <label>الاختبار<select id="fTe"><option value="">كل الاختبارات</option>${testsL.map(t=>`<option ${t===f.test?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
+    <label>بحث بالاسم أو الجوال<input id="fQ" value="${esc(f.q)}"></label>
+    <div class="row"><button id="fRe">تحديث</button><button class="pri" id="fX" ${rows.length?'':'disabled'}>تنزيل ملف Excel</button></div></div>
+   <p class="small">${rows.length?`${ar(rows.length)} نتيجة لـ ${ar(stu)} طالب${avg!=null?` · متوسط النسبة ${ar(avg)}٪`:''}`:'لا توجد نتائج مطابقة.'}</p>
+   ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>التاريخ</th><th>الطالب</th><th>الجوال</th><th>الصف</th><th>المادة</th><th>الاختبار</th><th>الدرجة</th><th>النسبة</th><th>المدة</th><th>وحدات ضعيفة</th></tr></thead><tbody>
+    ${rows.slice(0,500).map(r=>`<tr><td dir="ltr">${esc(r.time)}</td><td>${esc(r.name)}${/انتهى/.test(r.event)?' <small class="small">(انتهى الوقت)</small>':''}</td><td dir="ltr">${esc(r.phone)}</td><td>${esc(r.cls)}</td><td>${esc(r.track)}</td><td>${esc(r.test)}</td><td dir="ltr">${esc(r.score)}</td><td>${r.pct===''?'':esc(r.pct)+'٪'}</td><td>${esc(r.minutes)}</td><td>${esc(r.weak)}</td></tr>`).join('')}
+   </tbody></table></div>${rows.length>500?'<p class="small">يظهر هنا أحدث ٥٠٠ نتيجة، والملف المنزَّل فيه كل النتائج المطابقة.</p>':''}`:''}`;
+  $('fTr').onchange=e=>{f.track=e.target.value;f.test='';resultsTab()};
+  $('fTe').onchange=e=>{f.test=e.target.value;resultsTab()};
+  $('fQ').oninput=e=>{f.q=e.target.value;clearTimeout(SF.qt);SF.qt=setTimeout(()=>{resultsTab();const i=$('fQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)};
+  $('fRe').onclick=()=>{SF.rows=null;resultsTab()};
+  $('fX').onclick=()=>exportCSV(rows)}
+
+function exportCSV(rows){const H=['التاريخ والوقت','الحدث','اسم الطالب','الجوال','الصف أو المدرسة','المادة','الاختبار','الدرجة','النسبة ٪','المدة (دقيقة)','وحدات ضعيفة'];
+  const c=v=>{v=String(v??'');if(/^[=+\-@]/.test(v)&&isNaN(+v))v="'"+v;return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const L=[H,...rows.map(r=>[r.time,r.event,r.name,r.phone?'="'+r.phone.replace(/^'/,'')+'"':'',r.cls,r.track,r.test,r.score?'="'+r.score+'"':'',r.pct,r.minutes,r.weak])].map(a=>a.map((v,i)=>(i===3||i===7)&&String(v).startsWith('="')?v:c(v)).join(','));
+  const blob=new Blob(['\uFEFF'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');
+  const f=SF.f,d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  a.href=URL.createObjectURL(blob);a.download=`نتائج ${f.track||'منصة الأول'} ${ds}.csv`.replace(/[\\/:*?"<>|،]/g,' ').replace(/\s+/g,' ');document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+
+async function usersTab(){const B=$('sBody');
+  if(!SF.users){B.innerHTML='<p class="loading">جارٍ تحميل المستخدمين...</p>';try{SF.users=(await api('users')).users}catch(e){return staffErr(e.message)}}
+  const me=staffS().user.username.toLowerCase();
+  B.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><p class="small" style="margin:0">المدرب يرى نتائج المواد المحددة له فقط، والمشرف يرى كل المواد ويدير الحسابات.</p><button class="pri" id="uNew">إضافة مدرب</button></div>
+   <div id="uForm"></div>
+   <div class="tscroll"><table class="stbl"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الجوال</th><th>الدور</th><th>المواد</th><th>الحالة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
+   ${SF.users.map((x,i)=>`<tr class="${x.active?'':'off'}"><td>${esc(x.name)}</td><td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone||'')}</td><td>${esc(x.role)}${x.mustChange?' <small class="small">(لم يغيّر المؤقتة)</small>':''}</td><td>${x.role==='مشرف'?'كل المواد':esc(x.tracks.join('، '))}</td><td>${x.active?'نشط':'موقوف'}</td><td dir="ltr">${esc(x.last)}</td><td><button class="sm" data-u="${i}">تعديل</button>${x.username.toLowerCase()!==me?` <button class="sm" data-rs="${i}">كلمة مرور جديدة</button> <button class="sm" data-tg="${i}">${x.active?'إيقاف':'تفعيل'}</button>`:''}</td></tr>`).join('')}
+   </tbody></table></div>`;
+  $('uNew').onclick=()=>{SF.edit={isNew:true,username:'',name:'',role:'مدرب',tracks:[],active:true};userForm()};
+  B.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{SF.edit=Object.assign({isNew:false},SF.users[+b.dataset.u]);userForm()});
+  B.querySelectorAll('[data-tg]').forEach(b=>b.onclick=async()=>{const x=SF.users[+b.dataset.tg];b.disabled=true;
+    try{await api('saveUser',{user:Object.assign({},x,{isNew:false,active:!x.active,password:''})});SF.users=null;usersTab()}catch(e){b.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}});
+  B.querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>{const x=SF.users[+b.dataset.rs];
+    modal(`<h3>إعادة تعيين كلمة المرور</h3><p>ستُنشأ كلمة مرور مؤقتة جديدة لـ ${esc(x.name)}، وتتوقف كلمته الحالية. ترسلها له على واتساب، ويغيّرها عند دخوله.</p>`,[['رجوع'],['إعادة التعيين','pri',async()=>{
+      const pass=genPass();try{const j=await api('saveUser',{user:Object.assign({},x,{isNew:false,password:pass})});SF.users=null;await usersTab();credCard(j.user,pass,false)}catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]])});
+  if(SF.edit)userForm()}
+
+function userForm(){const v=SF.edit,box=$('uForm'),me=staffS().user.username.toLowerCase(),self=!v.isNew&&v.username.toLowerCase()===me;
+  box.innerHTML=`<form class="card ufm" id="uF" novalidate><h3>${v.isNew?'إضافة مدرب':'تعديل حساب '+esc(v.name)}</h3>
+   <div class="form">
+    <label>الاسم كما يظهر<input id="uName" value="${esc(v.name)}" placeholder="أ. الاسم"></label>
+    <label>اسم المستخدم (إنجليزي)<input id="uUser" dir="ltr" value="${esc(v.username)}" ${v.isNew?'':'readonly'} autocapitalize="off" spellcheck="false" placeholder="ahmed.d"></label>
+    <label>جوال المدرب (لإرسال بيانات الدخول على واتساب)<input id="uPhone" type="tel" dir="ltr" value="${esc(v.phone||'')}" placeholder="05xxxxxxxx"></label>
+    <label>${v.isNew?'كلمة المرور المؤقتة':'كلمة مرور مؤقتة جديدة'}<span class="row" style="flex-wrap:nowrap;gap:6px"><input id="uPass" dir="ltr" autocomplete="off" value="${v.isNew?genPass():''}" placeholder="${v.isNew?'':'اتركها فارغة لتبقى كما هي'}"><button type="button" class="sm" id="uGen">${v.isNew?'كلمة أخرى':'إنشاء'}</button></span></label>
+    <label>الدور<select id="uRole" ${self?'disabled':''}><option ${v.role==='مدرب'?'selected':''}>مدرب</option><option ${v.role==='مشرف'?'selected':''}>مشرف</option></select></label>
+   </div>
+   <fieldset class="utr" id="uTr" ${v.role==='مشرف'?'hidden':''}><legend>المواد التي يرى نتائجها</legend>${allTrackNames().map(t=>`<label><input type="checkbox" value="${esc(t)}" ${v.tracks.includes(t)?'checked':''}> ${esc(t)}</label>`).join('')}</fieldset>
+   <label class="uact"><input type="checkbox" id="uAct" ${v.active?'checked':''} ${self?'disabled':''}> الحساب نشط</label>
+   <p class="small">بعد الحفظ يظهر زر يرسل للمدرب على واتساب رابط الدخول واسم المستخدم وكلمة المرور المؤقتة. وعند أول دخول تطلب منه المنصة كلمة مرور جديدة.</p>
+   <p class="small err" id="uErr" role="alert"></p>
+   <div class="row"><button type="button" id="uCancel">إلغاء</button><button class="pri" type="submit" id="uSave">حفظ</button></div></form>`;
+  $('uRole').onchange=e=>$('uTr').hidden=e.target.value==='مشرف';
+  $('uGen').onclick=()=>{$('uPass').value=genPass()};
+  $('uCancel').onclick=()=>{SF.edit=null;box.innerHTML=''};
+  $('uF').onsubmit=async e=>{e.preventDefault();const b=$('uSave'),er=$('uErr');
+    const user={isNew:v.isNew,username:$('uUser').value.trim(),name:$('uName').value.trim(),role:$('uRole').value,tracks:[...box.querySelectorAll('#uTr input:checked')].map(i=>i.value),active:$('uAct').checked,password:$('uPass').value.trim(),phone:$('uPhone').value.trim()};
+    if(user.phone&&!normPhone(user.phone)){er.textContent='رقم الجوال يبدأ بـ 05 ويتكون من 10 أرقام.';return}
+    if(user.role==='مشرف')user.tracks=[];
+    if(!user.name){er.textContent='اكتب الاسم.';return}
+    if(!/^[A-Za-z0-9._-]{3,30}$/.test(user.username)){er.textContent='اسم المستخدم من 3 إلى 30 حرفاً إنجليزياً أو رقماً، بدون مسافات.';return}
+    if(user.role==='مدرب'&&!user.tracks.length){er.textContent='اختر مادة واحدة على الأقل.';return}
+    if(v.isNew&&!user.password){er.textContent='اكتب كلمة مرور للمدرب.';return}
+    if(user.password&&user.password.length<6){er.textContent='كلمة المرور 6 أحرف على الأقل.';return}
+    b.disabled=true;b.textContent='جارٍ الحفظ...';er.textContent='';
+    const self=!v.isNew&&user.username.toLowerCase()===me;
+    try{const j=await api('saveUser',{user});SF.edit=null;SF.users=null;await usersTab();if(user.password&&!self)credCard(j.user,user.password,v.isNew)}catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
+  box.scrollIntoView({block:'nearest'});$(v.isNew?'uName':'uPass').focus()}
+
+function credCard(u,pass,isNew){const msg=credMsg(u,pass,isNew),ph=normPhone(u.phone),wa=`https://wa.me/${ph?'966'+ph.slice(1):''}?text=${encodeURIComponent(msg)}`;
+  $('uForm').innerHTML=`<div class="card ufm cred"><h3>${isNew?'تمت إضافة '+esc(u.name):'تم تغيير كلمة مرور '+esc(u.name)}</h3>
+   <p>أرسل له بيانات الدخول. كلمة المرور مؤقتة، وتطلب منه المنصة تغييرها عند أول دخول. لن تظهر هذه الكلمة مرة أخرى بعد إغلاق هذه الرسالة.</p>
+   <pre class="credmsg">${esc(msg)}</pre>
+   <div class="row"><a class="btn wa" id="cWa" href="${wa}" target="_blank" rel="noopener">${ph?'إرسال على واتساب إلى '+ar(ph):'إرسال على واتساب'}</a><button type="button" id="cCopy">نسخ الرسالة</button><button type="button" id="cClose">إغلاق</button></div>
+   ${ph?'':'<p class="small">لم يُكتب جوال للمدرب، فسيطلب منك واتساب اختيار جهة الاتصال.</p>'}</div>`;
+  $('cCopy').onclick=async()=>{try{await navigator.clipboard.writeText(msg);$('cCopy').textContent='تم النسخ'}catch(e){$('cCopy').textContent='انسخ النص يدوياً'}};
+  $('cClose').onclick=()=>{$('uForm').innerHTML=''};
+  $('uForm').scrollIntoView({block:'nearest'})}
+
+function passForm(){const m=$('modal');
+  m.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="pwT"><form class="card" id="pwF" novalidate><h3 id="pwT">تغيير كلمة المرور</h3>
+   <div class="form"><label>كلمة المرور الحالية<input id="pwO" type="password" dir="ltr" autocomplete="current-password"></label><label>كلمة المرور الجديدة<input id="pwN" type="password" dir="ltr" autocomplete="new-password"></label></div>
+   <p class="small err" id="pwE" role="alert"></p><div class="row"><button type="button" id="pwC">إلغاء</button><button class="pri" type="submit" id="pwS">حفظ</button></div></form></div>`;
+  $('pwC').onclick=()=>m.innerHTML='';
+  $('pwF').onsubmit=async e=>{e.preventDefault();const o=$('pwO').value,n=$('pwN').value,er=$('pwE'),b=$('pwS');
+    if(n.length<6){er.textContent='كلمة المرور الجديدة 6 أحرف على الأقل.';return}
+    b.disabled=true;try{await api('password',{old:o,password:n});m.innerHTML='';modal('<p>تم تغيير كلمة المرور.</p>',[['حسناً','pri']])}catch(x){er.textContent=x.message;b.disabled=false}};
+  $('pwO').focus()}
+
+/* الشروحات في لوحة المشرف والمدرب */
+async function vidTab(){const B=$('sBody'),u=staffS().user,tracks=isAdmin()?allTrackNames():u.tracks;
+  if(!SF.vtrack||!tracks.includes(SF.vtrack))SF.vtrack=tracks[0];
+  if(!SF.les){B.innerHTML='<p class="loading">جارٍ تحميل الشروحات...</p>';try{SF.les=(await api('lessons')).lessons;LES={t:Date.now(),list:SF.les};save('alawal-lessons',LES)}catch(e){return staffErr(e.message)}}
+  const L=SF.les.filter(l=>l.track===SF.vtrack);
+  B.innerHTML=`<div class="sfilter"><label>المادة<select id="vTr">${tracks.map(t=>`<option ${t===SF.vtrack?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
+    <div class="row"><button class="pri" id="vNew">إضافة درس</button></div></div>
+   <p class="small">ارفع الفيديو على YouTube واختر «غير مدرج» (Unlisted) حتى لا يظهر في البحث، ثم انسخ رابطه من زر «مشاركة» وضعه هنا. الدروس تظهر للطلاب في صفحة «الشروحات» مرتبة حسب رقم الترتيب.</p>
+   <div id="vForm"></div>
+   ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الترتيب</th><th>الوحدة أو الفصل</th><th>عنوان الدرس</th><th>الفيديو</th><th>أضافه</th><th></th></tr></thead><tbody>
+    ${L.map(l=>`<tr><td>${ar(l.order)}</td><td>${esc(l.unit)}</td><td>${esc(l.title)}</td><td><a href="https://youtu.be/${esc(l.video)}" target="_blank" rel="noopener" dir="ltr">youtu.be/${esc(l.video)}</a></td><td>${esc(l.by)}</td><td><button class="sm" data-le="${esc(l.id)}">تعديل</button> <button class="sm" data-ld="${esc(l.id)}">حذف</button></td></tr>`).join('')}
+   </tbody></table></div>`:'<p>لا توجد دروس في هذه المادة بعد.</p>'}`;
+  $('vTr').onchange=e=>{SF.vtrack=e.target.value;SF.ledit=null;vidTab()};
+  $('vNew').onclick=()=>{const last=L.length?Math.max(...L.map(l=>l.order)):0;SF.ledit={id:'',track:SF.vtrack,unit:L.length?L[L.length-1].unit:'',title:'',url:'',order:last+1};lessonForm()};
+  B.querySelectorAll('[data-le]').forEach(b=>b.onclick=()=>{const l=SF.les.find(x=>x.id===b.dataset.le);SF.ledit=Object.assign({},l,{url:'https://youtu.be/'+l.video});lessonForm()});
+  B.querySelectorAll('[data-ld]').forEach(b=>b.onclick=()=>{const l=SF.les.find(x=>x.id===b.dataset.ld);
+    modal(`<h3>حذف الدرس</h3><p>سيُحذف «${esc(l.title)}» من صفحة الشروحات. الفيديو نفسه يبقى على YouTube.</p>`,[['رجوع'],['حذف','pri',async()=>{try{await api('deleteLesson',{id:l.id});SF.les=null;vidTab()}catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]])});
+  if(SF.ledit)lessonForm()}
+
+function lessonForm(){const v=SF.ledit,box=$('vForm');
+  box.innerHTML=`<form class="card ufm" id="lF" novalidate><h3>${v.id?'تعديل درس':'إضافة درس في '+esc(v.track)}</h3>
+   <div class="form">
+    <label>عنوان الدرس<input id="lTitle" value="${esc(v.title)}" placeholder="مثال: قوانين نيوتن"></label>
+    <label>الوحدة أو الفصل (اختياري)<input id="lUnit" value="${esc(v.unit)}"></label>
+    <label>رابط فيديو YouTube<input id="lUrl" dir="ltr" value="${esc(v.url)}" placeholder="https://youtu.be/..."></label>
+    <label>الترتيب<input id="lOrd" type="number" min="0" dir="ltr" value="${esc(v.order)}"></label>
+   </div>
+   <p class="small err" id="lErr" role="alert"></p>
+   <div class="row"><button type="button" id="lCancel">إلغاء</button><button class="pri" type="submit" id="lSave">حفظ</button></div></form>`;
+  $('lCancel').onclick=()=>{SF.ledit=null;box.innerHTML=''};
+  $('lF').onsubmit=async e=>{e.preventDefault();const b=$('lSave'),er=$('lErr');
+    const lesson={id:v.id,track:v.track,title:$('lTitle').value.trim(),unit:$('lUnit').value.trim(),url:$('lUrl').value.trim(),order:+toEn($('lOrd').value)||0};
+    if(!lesson.title){er.textContent='اكتب عنوان الدرس.';return}
+    if(!ytId(lesson.url)){er.textContent='الرابط لا يبدو رابط فيديو من YouTube. انسخه من زر «مشاركة» تحت الفيديو.';return}
+    b.disabled=true;b.textContent='جارٍ الحفظ...';er.textContent='';
+    try{await api('saveLesson',{lesson});SF.ledit=null;SF.les=null;vidTab()}catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
+  box.scrollIntoView({block:'nearest'});$('lTitle').focus()}
+
+/* ================= الشروحات (صفحة الطالب) ================= */
+const ytId=u=>{u=String(u||'').trim();if(/^[A-Za-z0-9_-]{11}$/.test(u))return u;const m=u.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);return m?m[1]:''};
+let LES=load('alawal-lessons',null),curLes=null;
+async function getLessons(force){if(!force&&LES&&Date.now()-LES.t<5*60000)return LES.list;
+  try{const l=(await api('lessons')).lessons;LES={t:Date.now(),list:l};save('alawal-lessons',LES);return l}
+  catch(e){if(LES)return LES.list;throw e}}
+const watched=()=>load('alawal-watched',{});
+async function lessonsView(tr){const V=$('view');
+  V.innerHTML=`<section class="band"><div class="wrap">${tr?crumbs(['الشروحات','#lessons'],[TRK[tr].subj]):crumbs(['الشروحات'])}<p class="loading">جارٍ تحميل الشروحات...</p></div></section>`;
+  let L;try{L=await getLessons()}catch(e){V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['الشروحات'])}<div class="card"><p class="err">تعذّر تحميل الشروحات. تأكد من الاتصال بالإنترنت ثم حاول مرة أخرى.</p><button id="lsRe">إعادة المحاولة</button></div></div></section>`;$('lsRe').onclick=()=>lessonsView(tr);return}
+  if(location.hash.slice(1)!==(tr?'l-'+tr:'lessons'))return;
+  if(!tr){const n=t=>L.filter(l=>l.track===TRK[t].name).length;
+    V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['الشروحات'])}<h2>الشروحات</h2><p class="small">فيديوهات شرح يرفعها مدربو المنصة. اختر المادة.</p>
+     ${Object.keys(GROUPS).map(g=>`<h3 class="lsg">${GROUPS[g].name}</h3><div class="brs">${GROUPS[g].tracks.map(t=>`<a class="tcard lscard" href="#l-${t}"><img src="${TRK[t].logo}" alt="" width="44" height="44"><b>${TRK[t].subj}</b><span class="small">${n(t)?ar(n(t))+' درس':'لا توجد دروس بعد'}</span></a>`).join('')}</div>`).join('')}
+    </div></section>`;return}
+  const T=TRK[tr],LL=L.filter(l=>l.track===T.name),W=watched();
+  if(!curLes||!LL.some(l=>l.id===curLes))curLes=(LL.find(l=>!W[l.id])||LL[0]||{}).id;
+  const cur=LL.find(l=>l.id===curLes);
+  const units=[...new Set(LL.map(l=>l.unit))];
+  V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['الشروحات','#lessons'],[T.subj])}
+   <div class="trhead"><img src="${T.logo}" alt="" width="56" height="56"><div><h2>شروحات ${T.subj}</h2><p class="small">${LL.length?ar(LL.length)+' درس · '+`<a href="#t-${tr}">اختبارات ${T.subj}</a>`:'لم تُضف دروس لهذه المادة بعد. تابعنا قريباً.'}</p></div></div>
+   ${cur?`<div class="lsbox"><div class="lsplay"><div class="vid"><iframe id="lsF" src="https://www.youtube-nocookie.com/embed/${esc(cur.video)}?rel=0&modestbranding=1&playsinline=1" title="${esc(cur.title)}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+     <h3 id="lsT">${esc(cur.title)}</h3><p class="small">${cur.unit?esc(cur.unit)+' · ':''}${cur.by?'شرح '+esc(cur.by):''}</p>
+     <div class="row"><button id="lsPrev">الدرس السابق</button><button class="pri" id="lsNext">الدرس التالي</button></div></div>
+    <ol class="lslist">${units.map(u=>`${u?`<li class="lsu">${esc(u)}</li>`:''}${LL.filter(l=>l.unit===u).map(l=>`<li><button data-ls="${esc(l.id)}" class="${l.id===curLes?'on':''}">${esc(l.title)}${W[l.id]?' <small>(شاهدته)</small>':''}</button></li>`).join('')}`).join('')}</ol></div>`:''}
+  </div></section>`;
+  if(!cur)return;
+  const W2=watched();W2[cur.id]=1;save('alawal-watched',W2);
+  const order=units.flatMap(u=>LL.filter(l=>l.unit===u)),i=order.findIndex(l=>l.id===curLes);
+  $('lsPrev').disabled=i<=0;$('lsNext').disabled=i>=order.length-1;
+  const pick=id=>{curLes=id;lessonsView(tr);requestAnimationFrame(()=>$('lsF')?.scrollIntoView({block:'center'}))};
+  $('lsPrev').onclick=()=>pick(order[i-1].id);$('lsNext').onclick=()=>pick(order[i+1].id);
+  V.querySelectorAll('[data-ls]').forEach(b=>b.onclick=()=>pick(b.dataset.ls))}
+
 /* ================= التوجيه ================= */
-const VIEWS={login:loginView,logout:logoutView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView};
+const VIEWS={staff:staffView,lessons:lessonsView,login:loginView,logout:logoutView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 function route(){let h=location.hash.slice(1)||'home';
-  if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}else if(studentOK()&&h==='login')h='home';
+  if(h==='staff'){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}else if(studentOK()&&h==='login')h='home';
   if(h==='exam'&&!X)h='home';if(h==='result'&&!lastResult&&!DB.attempts.length)h='home';
   const sec=TOOLSEC.includes(h)?h:null;if(sec)h='tools';
-  let arg=null;const gm=h.match(/^(g|t)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h=gm[1]==='g'?'group':'track'}
+  let arg=null;const gm=h.match(/^(g|t|l)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h={g:'group',t:'track',l:'lessons'}[gm[1]]}
   if(!VIEWS[h])h='home';
-  document.body.classList.toggle('inexam',h==='exam');document.body.classList.toggle('inlogin',h==='login');
-  $('nav').hidden=h==='login';$('xbar').hidden=h!=='exam';
+  document.body.classList.toggle('inexam',h==='exam');document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
+  $('nav').hidden=h==='login'||h==='staff';$('xbar').hidden=h!=='exam';
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'?'tests':h)));
   const fab=$('fab');if(fab)fab.href=waContact(h==='track'?arg:null);
   clearInterval(tick);VIEWS[h](arg);
@@ -174,6 +424,7 @@ function loginView(){$('view').innerHTML=`<section class="login">
   <p class="lsub">اختبارات محاكية للتحصيلي (الأحياء والرياضيات والكيمياء والفيزياء) والقدرات (الكمي واللفظي)</p>
   <form id="lForm" novalidate><h2>تسجيل دخول الطالب</h2>${stuFields('l',DB.student)}<button class="pri lgo" type="submit">دخول إلى المنصة</button></form>
   ${teamBox(false)}${contactBox()}
+  <p class="small slink"><a href="#staff">دخول المشرفين والمدربين</a></p>
  </div></section>`;
   $('lForm').onsubmit=e=>{e.preventDefault();if(readStudent('l'))go('home')};$('lName').focus()}
 function logoutView(){modal(`<h3>تسجيل الخروج</h3><p>سيُحذف اسم الطالب ونتائجه من هذا الجهاز ليتمكن طالب آخر من الدخول. نتائجه المرسلة محفوظة لدى إدارة المنصة.</p>`,[['رجوع','',()=>history.back()],['تسجيل الخروج','pri',()=>{toSheet('تسجيل خروج');DB={student:{name:'',cls:'',phone:''},attempts:[]};saveDB();X=null;saveX();lastResult=null;recTr=null;go('login')}]]);if(!$('view').innerHTML.trim()||document.body.classList.contains('inlogin'))home()}
@@ -232,7 +483,7 @@ function groupView(g){const G=GROUPS[g];
 </div></section>`}
 function trackView(tr){const G=GROUPS[grpOf(tr)];
   $('view').innerHTML=`${trackSection(tr,false,crumbs(['قسم '+G.name,'#g-'+grpOf(tr)],[TRK[tr].subj]))}
- <section class="band alt"><div class="wrap">${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}${contactBox(tr)}</div></section>`;
+ <section class="band alt"><div class="wrap">${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}<p><a class="btn" href="#l-${tr}">شروحات ${TRK[tr].subj} بالفيديو</a></p>${contactBox(tr)}</div></section>`;
   bindTestCards()}
 function confetti(){let s='',c=['#f2b705','#ffffff','#8fb0ff','#f7d774'];for(let i=0;i<46;i++){const x=(i*263)%1200,y=(i*137)%500,r=(i%3)+2;s+=i%2?`<circle cx="${x}" cy="${y}" r="${r}" fill="${c[i%4]}" opacity=".55"/>`:`<rect x="${x}" y="${y}" width="${r*2.4}" height="${r}" fill="${c[i%4]}" opacity=".5" transform="rotate(${i*23} ${x} ${y})"/>`}return s}
 function testCard(t,i){const b=bestOf(t.id),n=t.questions.length,k=inTrack(trOf(t)).findIndex(([x])=>x===t);
