@@ -516,3 +516,25 @@ body.inexam .staffTop{display:none}
 .countchip b{color:var(--acc)}
 .stacts{white-space:normal!important;min-width:210px}
 .stacts .sm,.stacts a.sm{min-height:34px;padding:2px 12px;font-size:14px;margin:2px 0}
+
+/* ---- شريحة المستخدم بعد الدخول وبطاقات اختيار المسار ---- */
+.userChip{margin-inline-start:auto;display:inline-flex;align-items:center;gap:10px;background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.4);color:#fff;border-radius:999px;padding:6px 8px 6px 16px;min-height:46px;white-space:nowrap}
+.userChip[hidden]{display:none}
+.uchip-name{font-weight:800}
+.uchip-name small{font-weight:500;opacity:.85}
+.uchip-link{color:#ffe08a;font-weight:700;text-decoration:none}
+.uchip-out{background:#f2762e;color:#fff;border:0;border-radius:999px;padding:7px 16px;min-height:36px;font-weight:800;text-decoration:none;display:inline-flex;align-items:center}
+body.inexam .userChip{display:none}
+@media(max-width:900px){.userChip{order:3;width:100%;justify-content:center;flex-wrap:wrap;white-space:normal}}
+@media print{.userChip{display:none!important}}
+.trackpick{border:1.5px solid var(--line);border-radius:var(--radius);padding:14px;margin:0}
+.trackpick legend{font-weight:800;padding:0 8px;color:var(--acc)}
+.trackcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.trackcard{position:relative;display:grid;justify-items:center;gap:2px;text-align:center;border:2px solid var(--line);border-radius:var(--radius);padding:14px 10px;cursor:pointer;background:var(--paper)}
+.trackcard input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.trackcard .tc-icon{font-size:30px;line-height:1.2}
+.trackcard b{font-size:18px;color:var(--acc)}
+.trackcard small{color:var(--muted,#5a6a8a)}
+.trackcard:hover{border-color:var(--goldB)}
+.trackcard:has(input:checked){border-color:var(--goldB);background:var(--goldBg);box-shadow:var(--shadow)}
+.trackcard:has(input:focus-visible){outline:3px solid var(--goldB);outline-offset:2px}

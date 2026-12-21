@@ -14,6 +14,22 @@ const ph=tr=>(tr&&CFG.phones[tr])||CFG.whatsapp;
 /* المسارات: كل اختبار فيه track، وما ليس فيه track فهو من القدرات */
 const TRK={qudrat:{name:'القدرات، القسم الكمي',short:'القدرات (كمي)',logo:'img/logo.png',subj:'الكمي'},tahsili:{name:'التحصيلي، الأحياء',short:'التحصيلي (أحياء)',logo:'img/logo-tahsili.svg',subj:'الأحياء'},tmath:{name:'التحصيلي، الرياضيات',short:'التحصيلي (رياضيات)',logo:'img/logo-tahsili.svg',subj:'الرياضيات'},tchem:{name:'التحصيلي، الكيمياء',short:'التحصيلي (كيمياء)',logo:'img/logo-tahsili.svg',subj:'الكيمياء'},qverbal:{name:'القدرات، القسم اللفظي',short:'القدرات (لفظي)',logo:'img/logo.png',subj:'اللفظي'},tphys:{name:'التحصيلي، الفيزياء',short:'التحصيلي (فيزياء)',logo:'img/logo-tahsili.svg',subj:'الفيزياء'}};
 const TRL=['tahsili','tmath','tchem','tphys','qudrat','qverbal'];
+/* مسار الطالب الدراسي: قدرات فقط، أو تحصيلي فقط، أو الاثنان معاً.
+   يختاره عند التسجيل ويقدر يغيّره من صفحة سجله، والمنصة تعرض مواد مساره فقط.
+   الحساب القديم بلا مسار يرى القسمين حتى يختار بنفسه. */
+const STUDY_TRACKS=[
+ {code:'qudrat',label:'قدرات',desc:'الكمي واللفظي فقط',icon:'🎯'},
+ {code:'tahsili',label:'تحصيلي',desc:'رياضيات وأحياء وكيمياء وفيزياء فقط',icon:'🔬'},
+ {code:'both',label:'قدرات وتحصيلي',desc:'الاتنين مع بعض، كل مواد المنصة',icon:'🏆'}];
+const normStudyTrack=v=>{const t=String(v||'').trim();
+  if(t==='qudrat'||t==='قدرات')return'qudrat';
+  if(t==='tahsili'||t==='تحصيلي')return'tahsili';
+  if(t==='both'||t==='قدرات وتحصيلي')return'both';return''};
+const studyTrackLabel=code=>(STUDY_TRACKS.find(t=>t.code===code)||STUDY_TRACKS[2]).label;
+const myTrack=()=>normStudyTrack(DB.student&&DB.student.track)||'both';
+const myGroups=()=>myTrack()==='both'?GL:[myTrack()];
+const mySubjects=()=>TRL.filter(tr=>myGroups().includes(grpOf(tr)));
+const inMyTrack=tr=>mySubjects().includes(tr);
 const byUnit=tr=>tr!=='qudrat';
 /* اللفظي بلا لوحة قوانين مثل التحصيلي، لكن تحليله بالمهارة لا بالوحدة */
 const unitW=tr=>byUnit(tr)&&tr!=='qverbal';
@@ -83,7 +99,7 @@ const nextInTrack=i=>{const tr=trOf(TESTS[i]);for(let j=i+1;j<TESTS.length;j++)i
 /* ================= التخزين على جهاز الطالب ================= */
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const save=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let DB=Object.assign({student:{name:'',cls:'',phone:'',city:'',username:''},attempts:[],account:null,history:[],owner:''},load(LS,{}));
+let DB=Object.assign({student:{name:'',cls:'',phone:'',city:'',username:'',track:''},attempts:[],account:null,history:[],owner:''},load(LS,{}));
 /* بيانات الطالب إلزامية قبل أي اختبار: الاسم (اسمان على الأقل) ورقم الجوال */
 const toEn=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const normPhone=v=>{let d=toEn(v).replace(/\D/g,'');if(d.startsWith('00966'))d=d.slice(5);else if(d.startsWith('966'))d=d.slice(3);if(/^5\d{8}$/.test(d))d='0'+d;return /^05\d{8}$/.test(d)?d:''};
@@ -128,7 +144,7 @@ const choicesOf=q=>q.compare?COMPARE:q.choices;
 const qText=q=>`${q.passage?`<div class="passage">${q.passage.title?`<b>${esc(q.passage.title)}</b>`:''}${md(q.passage.text)}</div>`:''}<p class="stem">${md(q.text)}</p>${q.compare?`<div class="cmp"><div><b>القيمة الأولى</b>${md(q.compare[0])}</div><div><b>القيمة الثانية</b>${md(q.compare[1])}</div></div>`:''}${fig(q.figure)}`;
 
 /* ================= التحليل ================= */
-function stats(tr){const at=tr?DB.attempts.filter(a=>atTr(a)===tr):DB.attempts;if(!at.length)return null;
+function stats(tr){const at=tr?DB.attempts.filter(a=>atTr(a)===tr):DB.attempts.filter(a=>inMyTrack(atTr(a)));if(!at.length)return null;
   const pcts=at.map(a=>a.pct),avg=Math.round(pcts.reduce((a,b)=>a+b,0)/pcts.length),best=Math.max(...pcts);
   const agg=(key)=>{const m={};at.forEach(a=>a.items.forEach(it=>{const k=key(it);if(!k)return;(m[k]??=[0,0]);m[k][1]++;if(it.ok)m[k][0]++}));return Object.entries(m).map(([k,[c,n]])=>({k,c,n,p:Math.round(c/n*100)}))};
   const types=agg(it=>it.t).sort((a,b)=>a.p-b.p),cmp=agg(it=>it.c?'أسئلة المقارنة':null),skills=agg(it=>it.k).sort((a,b)=>a.p-b.p||b.n-a.n);
@@ -143,7 +159,7 @@ function reportText(only){const st=DB.student;const L=[];
   L.push('جوال الطالب: '+(normPhone(st.phone)||'غير مسجل'));
   L.push('تاريخ التقرير: '+dstr(Date.now()));
   let any=false;
-  for(const tr of (only?[only]:TRL)){const s=stats(tr);if(!s)continue;any=true;
+  for(const tr of (only?[only]:mySubjects())){const s=stats(tr);if(!s)continue;any=true;
    L.push('');L.push('━━ '+TRK[tr].name+' ━━');
    L.push(`عدد مرات الاختبار: ${ar(s.n)} (اختبارات مختلفة: ${ar(s.done)} من ${ar(inTrack(tr).length)})`);
    L.push(`متوسط النتائج: ${ar(s.avg)}٪ ، أفضل نتيجة: ${ar(s.best)}٪`);
@@ -159,10 +175,26 @@ const waLink=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent(reportText(t
 /* ================= المشرف والمدربون ================= */
 /* دخول المشرف والمدربين. التحقق من كلمة المرور يتم في سكربت Google (google-sheet/Code.gs)، ولا تُحفظ كلمات المرور في ملفات المنصة. */
 const STAFF_KEY='alawal-staff';
-let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:''},stuEdit:null};
+let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:''},stuEdit:null};
 const staffS=()=>{try{const v=JSON.parse(sessionStorage.getItem(STAFF_KEY)||'null');return v&&v.token&&v.user&&v.user.name!=null?v:null}catch(e){return null}};
 const staffSave=s=>s?sessionStorage.setItem(STAFF_KEY,JSON.stringify(s)):sessionStorage.removeItem(STAFF_KEY);
 const isAdmin=()=>staffS()?.user?.role==='مشرف';
+/* زر «دخول المشرفين والمدربين» في الأعلى للزائر غير المسجل فقط.
+   بعد دخول أي مستخدم (مشرف أو مدرب أو طالب) يختفي الزر ويظهر اسمه وزر الخروج مكانه. */
+function paintHeader(){
+  const btn=document.querySelector('.staffTop'),chip=$('userChip');
+  if(!btn||!chip)return;
+  const st=staffS(),stu=!st&&studentOK();
+  document.querySelectorAll('.footStaff').forEach(a=>a.hidden=!!(st||stu));
+  if(!st&&!stu){btn.hidden=false;chip.hidden=true;chip.innerHTML='';return}
+  btn.hidden=true;chip.hidden=false;
+  if(st){
+    chip.innerHTML=`<span class="uchip-name">👤 ${esc(st.user.name)} <small>(${esc(st.user.role)})</small></span><a class="uchip-link" href="#staff">لوحتي</a><button type="button" class="uchip-out" id="chipOut">خروج</button>`;
+    $('chipOut').onclick=async()=>{try{await api('logout')}catch(e){}staffSave(null);paintHeader();go('login')};
+  }else{
+    chip.innerHTML=`<span class="uchip-name">👤 ${esc(DB.student.name)} <small>(${esc(studyTrackLabel(myTrack()))})</small></span><a class="uchip-link" href="#record">سجلي</a><a class="uchip-out" href="#logout">خروج</a>`;
+  }
+}
 const allTrackNames=()=>TRL.map(t=>TRK[t].name);
 
 async function api(action,data){
@@ -172,7 +204,7 @@ async function api(action,data){
   catch(e){throw new Error('تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم حاول مرة أخرى')}
   let j;try{j=await r.json()}catch(e){throw new Error('رد غير متوقع من الخادم. تأكد من نشر النسخة الجديدة من سكربت Google')}
   if(action!=='login'&&action!=='bankImport'&&j.ok&&j.n!=null&&!j.token)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. انشر إصداراً جديداً من السكربت.');
-  if(!j.ok){if(/انتهت الجلسة|موقوف/.test(j.error||'')&&action!=='login'&&staffS()){staffSave(null);SF.rows=SF.users=null}
+  if(!j.ok){if(/انتهت الجلسة|موقوف/.test(j.error||'')&&action!=='login'&&staffS()){staffSave(null);SF.rows=SF.users=null;paintHeader()}
     const err=new Error(j.error==='طلب غير معروف'?'الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. انشر إصداراً جديداً من السكربت ثم حاول مرة أخرى.':(j.error||'حدث خطأ'));
     err.data=j;throw err}
   return j}
@@ -192,7 +224,7 @@ function forceChange(){const u=staffS().user;$('view').innerHTML=`<section class
    <p class="small err" id="fcE" role="alert"></p>
    <button class="pri lgo" type="submit" id="fcS">حفظ ومتابعة</button>
   </form><p class="small"><a href="#staff" id="fcOut">خروج</a></p></div></section>`;
-  $('fcOut').onclick=e=>{e.preventDefault();api('logout').catch(()=>{});staffSave(null);tmpPass='';staffLogin()};
+  $('fcOut').onclick=e=>{e.preventDefault();api('logout').catch(()=>{});staffSave(null);tmpPass='';paintHeader();staffLogin()};
   $('fcF').onsubmit=async e=>{e.preventDefault();const o=tmpPass||$('fcO').value,n=$('fcN').value,er=$('fcE'),b=$('fcS');
     if(n.length<6){er.textContent='كلمة المرور الجديدة 6 أحرف على الأقل.';return}
     if(n!==$('fcN2').value){er.textContent='كلمتا المرور غير متطابقتين.';return}
@@ -221,7 +253,7 @@ function staffLogin(){$('view').innerHTML=`<section class="login"><div class="lb
   $('sForm').onsubmit=async e=>{e.preventDefault();const u=$('sUser').value.trim(),p=$('sPass').value,er=$('sErr'),b=$('sGo');
     if(!u||!p){er.textContent='اكتب اسم المستخدم وكلمة المرور.';return}
     b.disabled=true;b.textContent='جارٍ التحقق...';er.textContent='';
-    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:''},stuEdit:null};staffView()}
+    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});paintHeader();SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:''},stuEdit:null};staffView()}
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='دخول'}};
   $('sUser').focus()}
 
@@ -231,7 +263,7 @@ function staffPanel(){const s=staffS(),u=s.user,adm=isAdmin();
     <div class="row"><button id="sPw">تغيير كلمة المرور</button><button id="sOut">خروج</button></div></div>
    <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="bank" class="${SF.tab==='bank'?'on':''}">بنك الأسئلة</button><button role="tab" data-tab="bld" class="${SF.tab==='bld'?'on':''}">بناء الاختبارات</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button><button role="tab" data-tab="stu" class="${SF.tab==='stu'?'on':''}">حسابات الطلاب${SF.stu&&SF.stu.students.some(x=>x.status==='بانتظار التفعيل')?' ('+ar(SF.stu.students.filter(x=>x.status==='بانتظار التفعيل').length)+' بانتظار التفعيل)':''}</button>${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
    <div id="sBody"></div></div></section>`;
-  $('sOut').onclick=async()=>{try{await api('logout')}catch(e){}staffSave(null);go('login')};
+  $('sOut').onclick=async()=>{try{await api('logout')}catch(e){}staffSave(null);paintHeader();go('login')};
   $('sPw').onclick=passForm;
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;SF.bedit=null;SF.eedit=null;SF.stuEdit=null;staffPanel()});
   if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='vid')vidTab();else if(SF.tab==='bank')bankTab();else if(SF.tab==='bld')examsTab();else if(SF.tab==='stu')studentsTab();else resultsTab()}
@@ -351,7 +383,7 @@ async function studentsTab(){const B=$('sBody');
   const adm=isAdmin(),f=SF.stf,all=SF.stu.students||[];
   const cities=[...new Set(all.map(x=>x.city).filter(Boolean))].sort();
   const q=normAr(f.q);
-  const rows=all.filter(x=>(!f.city||x.city===f.city)&&(!f.grade||x.grade===f.grade)&&(!f.status||x.status===f.status)
+  const rows=all.filter(x=>(!f.city||x.city===f.city)&&(!f.grade||x.grade===f.grade)&&(!f.status||x.status===f.status)&&(!f.track||x.track===f.track)
     &&(!q||normAr(x.name).includes(q)||x.username.includes(f.q.trim().toLowerCase())||toEn(x.phone).includes(toEn(f.q))));
   const pend=all.filter(x=>x.status==='بانتظار التفعيل').length;
   const chip=(label,n,attr,val)=>`<button type="button" class="countchip" data-chip="${attr}" data-val="${esc(val)}">${esc(label)} <b>${ar(n)}</b></button>`;
@@ -365,19 +397,21 @@ async function studentsTab(){const B=$('sBody');
    ${pend?`<div class="resume"><p>لديك ${ar(pend)} حساباً بانتظار التفعيل. طابق رمز التحقق ورقم مرسل رسالة واتساب مع الجدول، ثم اضغط «تفعيل».</p><button class="gold" id="stPend">عرض المنتظرين فقط</button></div>`:''}
    <div class="countrow"><span class="small">حسب المدينة:</span>${(SF.stu.byCity||[]).slice(0,10).map(c=>chip(c.name,c.n,'city',c.name)).join('')}</div>
    <div class="countrow"><span class="small">حسب الصف:</span>${(SF.stu.byGrade||[]).map(c=>chip(c.name,c.n,'grade',c.name)).join('')}</div>
+   <div class="countrow"><span class="small">حسب المسار:</span>${(SF.stu.byTrack||[]).map(c=>chip(c.name,c.n,'track',c.name)).join('')}</div>
    <div class="sfilter">
     <label>بحث بالاسم أو اسم المستخدم أو الجوال<input id="stQ" value="${esc(f.q)}"></label>
     <label>المدينة<select id="stCity"><option value="">كل المدن</option>${cities.map(c=>`<option ${c===f.city?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
     <label>الصف<select id="stGrade"><option value="">كل الصفوف</option>${STUDENT_GRADES.map(g=>`<option ${g===f.grade?'selected':''}>${g}</option>`).join('')}</select></label>
+    <label>المسار<select id="stTrack"><option value="">كل المسارات</option>${STUDY_TRACKS.map(t=>`<option ${t.label===f.track?'selected':''}>${t.label}</option>`).join('')}</select></label>
     <label>الحالة<select id="stStatus"><option value="">كل الحالات</option>${['بانتظار التفعيل','نشط','مرفوض','موقوف'].map(g=>`<option ${g===f.status?'selected':''}>${g}</option>`).join('')}</select></label>
     <div class="row"><button id="stRe">تحديث</button><button class="pri" id="stX" ${rows.length?'':'disabled'}>تنزيل ملف Excel</button>${adm?'<button class="gold" id="stNew">إنشاء حساب طالب</button>':''}</div>
    </div>
    <p class="small">${rows.length?ar(rows.length)+' حساباً مطابقاً':'لا توجد حسابات مطابقة.'} أرقام الجوال والمدينة تظهر للطاقم فقط.</p>
    <div id="stForm"></div>
-   ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الجوال</th><th>الصف</th><th>المدينة</th><th>الحالة</th><th>رمز التحقق</th><th>التسجيل</th><th>الاختبارات</th><th>آخر نتيجة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
+   ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الجوال</th><th>الصف</th><th>المدينة</th><th>المسار</th><th>الحالة</th><th>رمز التحقق</th><th>التسجيل</th><th>الاختبارات</th><th>آخر نتيجة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
     ${rows.slice(0,500).map(x=>{const i=all.indexOf(x);return `<tr class="${x.status==='نشط'?'':'off'}">
      <td>${esc(x.name)}${x.mustChange?' <small class="small">(لم يغيّر المؤقتة)</small>':''}</td>
-     <td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone)}</td><td>${esc(x.grade)}</td><td>${esc(x.city)}</td>
+     <td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone)}</td><td>${esc(x.grade)}</td><td>${esc(x.city)}</td><td>${esc(x.track||'قدرات وتحصيلي')}</td>
      <td>${stuStatusBadge(x.status)}</td><td dir="ltr">${x.code?'<b>'+esc(x.code)+'</b>':'—'}</td>
      <td dir="ltr">${esc(x.registered)}</td><td>${ar(x.tests)}</td>
      <td>${x.lastPct==null?'—':ar(x.lastPct)+'٪'}${x.lastTest?'<br><small class="small">'+esc(x.lastTest)+'</small>':''}</td>
@@ -395,11 +429,12 @@ async function studentsTab(){const B=$('sBody');
   $('stCity').onchange=e=>{f.city=e.target.value;rerender()};
   $('stGrade').onchange=e=>{f.grade=e.target.value;rerender()};
   $('stStatus').onchange=e=>{f.status=e.target.value;rerender()};
+  $('stTrack').onchange=e=>{f.track=e.target.value;rerender()};
   B.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{f[b.dataset.chip]=f[b.dataset.chip]===b.dataset.val?'':b.dataset.val;rerender()});
   const pb=$('stPend');if(pb)pb.onclick=()=>{f.status='بانتظار التفعيل';rerender()};
   $('stRe').onclick=()=>{SF.stu=null;studentsTab()};
   $('stX').onclick=()=>exportStudentsCSV(rows);
-  const nb=$('stNew');if(nb)nb.onclick=()=>{SF.stuEdit={isNew:true,name:'',username:'',phone:'',grade:'',city:''};studentForm()};
+  const nb=$('stNew');if(nb)nb.onclick=()=>{SF.stuEdit={isNew:true,name:'',username:'',phone:'',grade:'',city:'',track:'both'};studentForm()};
   const setStatus=async(x,status,btn)=>{btn.disabled=true;
     try{await api('studentAccountStatus',{username:x.username,status});SF.stu=null;studentsTab()}
     catch(e){btn.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}};
@@ -441,6 +476,7 @@ function studentForm(){const v=SF.stuEdit,box=$('stForm');if(!box)return;
     <label>رقم الجوال (واتساب)<input id="stPhone" type="tel" dir="ltr" value="${esc(v.phone||'')}" placeholder="05xxxxxxxx"></label>
     <label>الصف الدراسي<select id="stGradeF">${gradeOptions(v.grade||'')}</select></label>
     <label>المدينة${cityField('stCityF',v.city||'')}</label>
+    <label>المسار الدراسي<select id="stTrackF">${STUDY_TRACKS.map(t=>`<option value="${t.code}" ${normStudyTrack(v.track||'both')===t.code?'selected':''}>${t.label}</option>`).join('')}</select></label>
     <label>${v.isNew?'كلمة المرور المؤقتة':'كلمة مرور مؤقتة جديدة'}<span class="row" style="flex-wrap:nowrap;gap:6px"><input id="stPass" dir="ltr" autocomplete="off" value="${v.isNew?genPass()+'7':''}" placeholder="${v.isNew?'':'اتركها فارغة لتبقى كما هي'}"><button type="button" class="sm" id="stGen">${v.isNew?'كلمة أخرى':'إنشاء'}</button></span></label>
    </div>
    ${v.isNew?`<label class="uact"><input type="checkbox" id="stPending"> يبدأ بانتظار التفعيل عبر واتساب (بدونها يبدأ نشطاً لأنك أنشأته بنفسك)</label>
@@ -454,7 +490,7 @@ function studentForm(){const v=SF.stuEdit,box=$('stForm');if(!box)return;
     const b=$('stSave'),er=$('stErr');
     const student={isNew:v.isNew,name:$('stName').value.trim().replace(/\s+/g,' '),
       username:$('stUser').value.trim().toLowerCase(),phone:normPhone($('stPhone').value),
-      grade:$('stGradeF').value,city:cityOf($('stCityF').value),password:$('stPass').value.trim(),
+      grade:$('stGradeF').value,city:cityOf($('stCityF').value),track:$('stTrackF').value,password:$('stPass').value.trim(),
       pending:v.isNew&&$('stPending').checked};
     const fail=(m,id)=>{er.textContent=m;id&&$(id).focus()};
     if(!nameOK(student.name))return fail('اكتب اسم الطالب: الاسم الأول واسم الأب أو العائلة على الأقل.','stName');
@@ -470,9 +506,9 @@ function studentForm(){const v=SF.stuEdit,box=$('stForm');if(!box)return;
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
   box.scrollIntoView({block:'nearest'});$(v.isNew?'stName':'stPass').focus()}
 function exportStudentsCSV(rows){
-  const H=['اسم الطالب','اسم المستخدم','الجوال','الصف','المدينة','الحالة','تاريخ التسجيل','عدد الاختبارات','آخر اختبار','آخر نتيجة ٪','آخر دخول'];
+  const H=['اسم الطالب','اسم المستخدم','الجوال','الصف','المدينة','المسار','الحالة','تاريخ التسجيل','عدد الاختبارات','آخر اختبار','آخر نتيجة ٪','آخر دخول'];
   const c=v=>{v=String(v??'');if(/^[=+\-@]/.test(v)&&isNaN(+v))v="'"+v;return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const L=[H,...rows.map(x=>[x.name,x.username,'="'+x.phone+'"',x.grade,x.city,x.status,x.registered,x.tests,x.lastTest,x.lastPct==null?'':x.lastPct,x.lastLogin])]
+  const L=[H,...rows.map(x=>[x.name,x.username,'="'+x.phone+'"',x.grade,x.city,x.track||'قدرات وتحصيلي',x.status,x.registered,x.tests,x.lastTest,x.lastPct==null?'':x.lastPct,x.lastLogin])]
     .map(a=>a.map((v,i)=>i===2&&String(v).startsWith('="')?v:c(v)).join(','));
   const blob=new Blob(['\uFEFF'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');
   const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -530,7 +566,7 @@ async function lessonsView(tr){const V=$('view');
   if(location.hash.slice(1)!==(tr?'l-'+tr:'lessons'))return;
   if(!tr){const n=t=>L.filter(l=>l.track===TRK[t].name).length;
     V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['الشروحات'])}<h2>الشروحات</h2><p class="small">فيديوهات شرح يرفعها مدربو المنصة. اختر المادة.</p>
-     ${Object.keys(GROUPS).map(g=>`<h3 class="lsg">${GROUPS[g].name}</h3><div class="brs">${GROUPS[g].tracks.map(t=>`<a class="tcard lscard" href="#l-${t}"><img src="${TRK[t].logo}" alt="" width="44" height="44"><b>${TRK[t].subj}</b><span class="small">${n(t)?ar(n(t))+' درس':'لا توجد دروس بعد'}</span></a>`).join('')}</div>`).join('')}
+     ${myGroups().map(g=>`<h3 class="lsg">${GROUPS[g].name}</h3><div class="brs">${GROUPS[g].tracks.map(t=>`<a class="tcard lscard" href="#l-${t}"><img src="${TRK[t].logo}" alt="" width="44" height="44"><b>${TRK[t].subj}</b><span class="small">${n(t)?ar(n(t))+' درس':'لا توجد دروس بعد'}</span></a>`).join('')}</div>`).join('')}
     </div></section>`;return}
   const T=TRK[tr],LL=L.filter(l=>l.track===T.name),W=watched();
   if(!curLes||!LL.some(l=>l.id===curLes))curLes=(LL.find(l=>!W[l.id])||LL[0]||{}).id;
@@ -581,11 +617,12 @@ function bankExamCard(e){const b=bestOf('bank:'+e.id);
 const practiceCard=tr=>`<a class="tcard ${tr} practicecard" href="#bank-${tr}"><span class="trb">${TRK[tr].short}</span><h3>تدريب بنك الأسئلة</h3><span class="meta">أسئلة تدريبية من بنك ${TRK[tr].subj} مع تصحيح وشرح فوري لكل سؤال</span><span class="btn gold">ابدأ التدريب</span></a>`;
 async function fillBankCards(){const boxes=[...document.querySelectorAll('[data-bank-cards]')];if(!boxes.length)return;
   let list;try{list=await getPublicExams()}catch(e){boxes.forEach(b=>b.innerHTML='');return}
-  boxes.forEach(b=>{const tr=b.dataset.bankCards,L=list.filter(e=>!tr||e.subject===tr);
+  boxes.forEach(b=>{const tr=b.dataset.bankCards,L=list.filter(e=>(!tr||e.subject===tr)&&inMyTrack(e.subject));
     b.innerHTML=L.length?`<h3 class="bankh">اختبارات من بنك الأسئلة</h3><div class="grid">${L.map(bankExamCard).join('')}</div>`:''});
   document.querySelectorAll('[data-bank-exam]').forEach(btn=>btn.onclick=()=>startBankExam(btn.dataset.bankExam))}
 
 function startBankExam(examId){const e=(PUBEX&&PUBEX.list||[]).find(x=>String(x.id)===String(examId));
+  if(e&&studentOK()&&!inMyTrack(e.subject))return modal('<h3>خارج مسارك</h3><p>هذا الاختبار من مادة خارج مسارك الحالي «'+studyTrackLabel(myTrack())+'». لو عاوز تغيّر مسارك، غيّره من صفحة سجلك.</p>',[['رجوع','pri'],['سجلي','',()=>go('record')]]);
   if(!studentOK())return askStudent(()=>startBankExam(examId));
   if(X&&X.tid==='bank:'+examId)return go('exam');
   const begin=async()=>{const attemptId=uid();
@@ -924,6 +961,7 @@ const passField=(id,label,auto)=>`<label>${label}<span class="passwrap"><input i
 function bindEyes(scope){(scope||document).querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{
   const i=$(b.dataset.eye);const show=i.type==='password';i.type=show?'text':'password';
   b.textContent=show?'إخفاء':'إظهار';b.setAttribute('aria-label',show?'إخفاء كلمة المرور':'إظهار كلمة المرور');i.focus()})}
+const trackCards=(name,sel)=>`<div class="trackcards" role="radiogroup" aria-label="المسار الدراسي">${STUDY_TRACKS.map(t=>`<label class="trackcard"><input type="radio" name="${name}" value="${t.code}" ${sel===t.code?'checked':''}><span class="tc-icon" aria-hidden="true">${t.icon}</span><b>${t.label}</b><small>${t.desc}</small></label>`).join('')}</div>`;
 const passOKClient=p=>String(p||'').length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
 const verifyWaLink=info=>`https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent(
   'السلام عليكم، أنا '+info.name+'، سجلت حساباً في منصة الأول للقدرات والتحصيلي وأطلب تفعيله.\n'+
@@ -932,7 +970,7 @@ let authTab='login';
 let pendingInfo=load('alawal-pending-account',null);
 function pendingBox(info){return `<div class="pendingbox">
   <h3>حسابك بانتظار التفعيل</h3>
-  <p>أهلاً ${esc(info.name||'')}، تم إنشاء حسابك باسم المستخدم <b dir="ltr">${esc(info.username)}</b>${info.linked?`، ورُبطت به نتائجك السابقة في المنصة${info.previousTests?' ('+ar(info.previousTests)+' اختباراً)':''}`:''}.</p>
+  <p>أهلاً ${esc(info.name||'')}، تم إنشاء حسابك باسم المستخدم <b dir="ltr">${esc(info.username)}</b>${info.track?' في مسار <b>'+esc(info.track)+'</b>':''}${info.linked?`، ورُبطت به نتائجك السابقة في المنصة${info.previousTests?' ('+ar(info.previousTests)+' اختباراً)':''}`:''}.</p>
   <p>لإثبات أن رقم الجوال رقمك، أرسل رمز التحقق من جوالك إلى واتساب مشرف المنصة بالزر التالي؛ الرسالة جاهزة وفيها اسم المستخدم والرمز:</p>
   <p class="vcode" dir="ltr">${esc(info.code||'')}</p>
   <a class="btn wa lgo" href="${verifyWaLink(info)}" target="_blank" rel="noopener">إرسال رمز التحقق عبر واتساب</a>
@@ -947,7 +985,7 @@ function applyStudentLogin(j){
   }
   DB.owner=st.username;
   DB.account={token:j.token,username:st.username,mustChange:!!st.mustChange};
-  DB.student={name:st.name,phone:st.phone,cls:st.grade,city:st.city||'',username:st.username};
+  DB.student={name:st.name,phone:st.phone,cls:st.grade,city:st.city||'',username:st.username,track:st.track||''};
   DB.history=j.history||DB.history||[];
   pendingInfo=null;save('alawal-pending-account',null);
   saveDB();retryPendingGrades();
@@ -956,11 +994,11 @@ function applyStudentLogin(j){
 async function refreshStudentSession(){
   if(!studentOK())return;
   try{const j=await api('studentMe');
-    DB.student={name:j.student.name,phone:j.student.phone,cls:j.student.grade,city:j.student.city||'',username:j.student.username};
+    DB.student={name:j.student.name,phone:j.student.phone,cls:j.student.grade,city:j.student.city||'',username:j.student.username,track:j.student.track||''};
     DB.account.mustChange=!!j.student.mustChange;DB.history=j.history||[];saveDB();
     if(DB.account.mustChange&&location.hash!=='#spass')go('spass');
   }catch(e){
-    if(/انتهت جلسة|موقوف|مرفوض|بانتظار/.test(e.message)){DB.account=null;saveDB();if(location.hash!=='#staff')go('login')}
+    if(/انتهت جلسة|موقوف|مرفوض|بانتظار/.test(e.message)){DB.account=null;saveDB();paintHeader();if(location.hash!=='#staff')go('login')}
   }
 }
 function studentPassView(){
@@ -991,13 +1029,16 @@ function studentPassView(){
 /* ================= التوجيه ================= */
 const VIEWS={staff:staffView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
-function route(){let h=location.hash.slice(1)||'home';
+/* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
+const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
+function route(){paintHeader();let h=location.hash.slice(1)||'home';
   if(h==='staff'){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
   else if(studentOK()&&DB.account.mustChange&&h!=='spass'&&h!=='logout'){if(location.hash!=='#spass'){history.replaceState(null,'','#spass')}h='spass'}
   else if(studentOK()&&h==='login')h='home';
   if(h==='exam'&&!X)h='home';if(h==='result'&&!lastResult&&!DB.attempts.length)h='home';
-  const sec=TOOLSEC.includes(h)?h:null;if(sec)h='tools';
+  const sec=TOOLSEC.includes(h)&&toolAllowed(h)?h:null;if(TOOLSEC.includes(h))h='tools';
   let arg=null;const gm=h.match(/^(g|t|l|bank)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h={g:'group',t:'track',l:'lessons',bank:'bank'}[gm[1]]}
+  if(studentOK()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg)))){h='tests';arg=null}
   if(!VIEWS[h])h='home';
   document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
   $('nav').hidden=h==='login'||h==='staff'||h==='spass';$('xbar').hidden=h!=='exam';
@@ -1030,6 +1071,10 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
      <label>رقم جوال الطالب (إلزامي، واتساب)<input id="rPhone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" value="${esc(legacy.phone||'')}" placeholder="05xxxxxxxx"></label>
      <label>الصف الدراسي (إلزامي)<select id="rGrade">${gradeOptions(STUDENT_GRADES.includes(legacy.cls)?legacy.cls:'')}</select></label>
      <label>المدينة (إلزامية)${cityField('rCity',legacy.city||'')}</label>
+     <fieldset class="trackpick"><legend>مسارك الدراسي (إلزامي)</legend>
+      <p class="small" style="margin:0 0 8px">فطين هيجهّز لك المنصة على قدّ مسارك، فتظهر لك موادك بس. وتقدر تغيّر مسارك بعدين من صفحة سجلك.</p>
+      ${trackCards('rTrack',normStudyTrack(legacy.track))}
+     </fieldset>
      <label class="uact"><input type="checkbox" id="rAgree"> أوافق على حفظ بياناتي ونتائجي لدى إدارة منصة الأول لمتابعة مستواي، ولا تظهر إلا للمشرف والمدربين.</label>
      <p class="small">بعد إنشاء الحساب سترسل رمز تحقق من جوالك إلى واتساب مشرف المنصة، ويُفعَّل حسابك بعد مطابقة الرمز. إن كان لك نتائج سابقة في المنصة برقم الجوال نفسه فستُربط بحسابك.</p>
      <p class="small err" id="rErr" role="alert"></p>
@@ -1076,7 +1121,7 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
   if(rf)rf.onsubmit=async e=>{e.preventDefault();
     const er=$('rErr'),b=$('rGo');
     const name=$('rName').value.trim().replace(/\s+/g,' '),username=$('rUser').value.trim().toLowerCase(),
-      pw=$('rPass').value,phone=normPhone($('rPhone').value),grade=$('rGrade').value,city=cityOf($('rCity').value);
+      pw=$('rPass').value,phone=normPhone($('rPhone').value),grade=$('rGrade').value,city=cityOf($('rCity').value),track=(document.querySelector('input[name=rTrack]:checked')||{}).value||'';
     const fail=(m,id)=>{er.textContent=m;id&&$(id).focus()};
     if(!nameOK(name))return fail('اكتب اسم الطالب: الاسم الأول واسم الأب أو العائلة على الأقل.','rName');
     if(!/^[a-z0-9._-]{4,30}$/.test(username))return fail('اسم المستخدم من 4 إلى 30 حرفاً إنجليزياً صغيراً أو رقماً، ويمكن فيه النقطة والشرطة، بدون مسافات.','rUser');
@@ -1085,16 +1130,17 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
     if(!phone)return fail('اكتب رقم جوال سعودي صحيحاً يبدأ بـ 05 ويتكون من 10 أرقام.','rPhone');
     if(!grade)return fail('اختر الصف الدراسي.','rGrade');
     if(!city)return fail('اختر المدينة من القائمة: اكتب أول حروفها ثم اخترها.','rCity');
+    if(!track)return fail('اختر مسارك الدراسي: قدرات أو تحصيلي أو الاتنين مع بعض.');
     if(!$('rAgree').checked)return fail('وافق على حفظ بياناتك لدى إدارة المنصة لإنشاء الحساب.','rAgree');
     b.disabled=true;b.textContent='جارٍ إنشاء الحساب...';er.textContent='';
-    try{const j=await api('studentRegister',{student:{name,username,password:pw,phone,grade,city}});
-      pendingInfo={name:j.name,username:j.username,phone:j.phone,code:j.code,linked:j.linked,previousTests:j.previousTests};
+    try{const j=await api('studentRegister',{student:{name,username,password:pw,phone,grade,city,track}});
+      pendingInfo={name:j.name,username:j.username,phone:j.phone,code:j.code,linked:j.linked,previousTests:j.previousTests,track:j.track||studyTrackLabel(track)};
       save('alawal-pending-account',pendingInfo);
-      DB.student={name:j.name,phone:j.phone,cls:j.grade,city:j.city,username:j.username};saveDB();
+      DB.student={name:j.name,phone:j.phone,cls:j.grade,city:j.city,username:j.username,track:j.track||studyTrackLabel(track)};saveDB();
       loginView();scrollTo(0,0)}
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='إنشاء الحساب'}};
 }
-function logoutView(){modal(`<h3>تسجيل الخروج</h3><p>ستنتهي جلسة حسابك ويُحذف اسمك ونتائجك المحلية من هذا الجهاز ليتمكن طالب آخر من الدخول. حسابك ونتائجك المرسلة محفوظة لدى إدارة المنصة، وستجد سجل نتائجك عند دخولك من جديد.</p>`,[['رجوع','',()=>history.back()],['تسجيل الخروج','pri',()=>{toSheet('تسجيل خروج');api('studentLogout').catch(()=>{});DB={student:{name:'',cls:'',phone:'',city:'',username:''},attempts:[],account:null,history:[],owner:''};saveDB();X=null;saveX();lastResult=null;recTr=null;save('alawal-pending-grade',null);go('login')}]]);if(!$('view').innerHTML.trim()||document.body.classList.contains('inlogin'))home()}
+function logoutView(){modal(`<h3>تسجيل الخروج</h3><p>ستنتهي جلسة حسابك ويُحذف اسمك ونتائجك المحلية من هذا الجهاز ليتمكن طالب آخر من الدخول. حسابك ونتائجك المرسلة محفوظة لدى إدارة المنصة، وستجد سجل نتائجك عند دخولك من جديد.</p>`,[['رجوع','',()=>history.back()],['تسجيل الخروج','pri',()=>{toSheet('تسجيل خروج');api('studentLogout').catch(()=>{});DB={student:{name:'',cls:'',phone:'',city:'',username:'',track:''},attempts:[],account:null,history:[],owner:''};saveDB();X=null;saveX();lastResult=null;recTr=null;save('alawal-pending-grade',null);go('login')}]]);if(!$('view').innerHTML.trim()||document.body.classList.contains('inlogin'))home()}
 
 /* ================= الرئيسية ================= */
 const SEC={
@@ -1122,7 +1168,7 @@ function home(){const s=stats(),nm=DB.student.name;
   <div>
    <h1>منصة الأول للقدرات والتحصيلي</h1>
    <p class="lead">اختر القسم، ثم المادة، ثم ابدأ الاختبار. الشاشة تحاكي الاختبار المحوسب في «قياس»، وفي النهاية تقرير بنتيجتك ونقاط ضعفك ترسله عبر واتساب.</p>
-   <div class="grps">${GL.map(grpCard).join('')}</div>
+   <div class="grps">${myGroups().map(grpCard).join('')}</div>
    <div class="row">
     ${X?`<button class="gold" id="hResume">أكمل اختبارك الجاري</button>`:''}
     <a class="btn" href="#record" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">سجل نتائجي</a>
@@ -1139,7 +1185,7 @@ function home(){const s=stats(),nm=DB.student.name;
 </div></section>
 <section class="band alt"><div class="wrap">
  <h2>أدوات الطالب</h2>
- <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record']].map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
+ <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record']].filter(([, , ,h])=>h==='record'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
 </div></section>`;
   $('hResume')&&($('hResume').onclick=()=>go('exam'));
 }
@@ -1162,8 +1208,8 @@ function bindTestCards(){document.querySelectorAll('[data-t]').forEach(b=>b.oncl
 
 /* ================= صفحة الاختبارات ================= */
 function tests(){$('view').innerHTML=`${X?`<section class="band"><div class="wrap"><div class="resume"><p>لديك ${esc(fullName(TESTS.find(t=>t.id===X.tid)||{title:'اختبار'}))} لم يكتمل بعد.</p><button class="gold" id="tResume">أكمل الاختبار</button></div></div></section>`:''}
- ${GL.map((g,k)=>`<section class="band ${k%2?'alt':''}"><div class="wrap"><div class="trhead"><img src="${GROUPS[g].logo}" alt="" width="64" height="64"><div><h2>${GROUPS[g].desc}</h2></div></div><div class="brs">${GROUPS[g].tracks.map(brCard).join('')}</div></div></section>`).join('')}
- <section class="band alt"><div class="wrap"><div data-bank-cards=""></div><h3 class="bankh">تدريب بنك الأسئلة</h3><p class="small">تدريب سؤالاً بسؤال مع تصحيح وشرح فوري، من بنك أسئلة كل مادة.</p><div class="grid">${TRL.map(practiceCard).join('')}</div></div></section>`;
+ ${myGroups().map((g,k)=>`<section class="band ${k%2?'alt':''}"><div class="wrap"><div class="trhead"><img src="${GROUPS[g].logo}" alt="" width="64" height="64"><div><h2>${GROUPS[g].desc}</h2></div></div><div class="brs">${GROUPS[g].tracks.map(brCard).join('')}</div></div></section>`).join('')}
+ <section class="band alt"><div class="wrap"><div data-bank-cards=""></div><h3 class="bankh">تدريب بنك الأسئلة</h3><p class="small">تدريب سؤالاً بسؤال مع تصحيح وشرح فوري، من بنك أسئلة كل مادة.</p><div class="grid">${mySubjects().map(practiceCard).join('')}</div></div></section>`;
   $('tResume')&&($('tResume').onclick=()=>go('exam'));fillBankCards()}
 
 /* ================= الاختبار ================= */
@@ -1174,7 +1220,8 @@ function examGuard(on){if(on===guardOn)return;guardOn=on;const block=e=>e.preven
   if(on){['contextmenu','copy','cut','selectstart'].forEach(ev=>document.addEventListener(ev,block,true));document.addEventListener('keydown',keys,true);addEventListener('beforeunload',before);examGuard._h={block,keys,before}}
   else if(examGuard._h){['contextmenu','copy','cut','selectstart'].forEach(ev=>document.removeEventListener(ev,examGuard._h.block,true));document.removeEventListener('keydown',examGuard._h.keys,true);removeEventListener('beforeunload',examGuard._h.before);examGuard._h=null}}
 let tick=null;
-async function startTest(i){const t=TESTS[i];if(!t)return;try{await loadTest(t)}catch(e){return modal('<h3>تعذّر تحميل الاختبار</h3><p>'+esc(e.message)+'</p>',[['رجوع']])}
+async function startTest(i){const t=TESTS[i];if(!t)return;
+  if(studentOK()&&!inMyTrack(trOf(t)))return modal('<h3>خارج مسارك</h3><p>هذا الاختبار من قسم '+GROUPS[grpOf(trOf(t))].name+'، ومسارك الحالي «'+studyTrackLabel(myTrack())+'». لو عاوز تغيّر مسارك، غيّره من صفحة سجلك.</p>',[['رجوع','pri'],['سجلي', '',()=>go('record')]]);try{await loadTest(t)}catch(e){return modal('<h3>تعذّر تحميل الاختبار</h3><p>'+esc(e.message)+'</p>',[['رجوع']])}
   if(!studentOK())return askStudent(()=>startTest(i));
   const begin=()=>{toSheet('بدء اختبار',{track:TRK[trOf(t)].name,test:t.title});
     const seed=uid(),rand=seedRand(seed),qOrder=perm(t.questions.length,rand),
@@ -1319,14 +1366,19 @@ function resultView(){const idx=lastResult??DB.attempts.length-1,a=DB.attempts[i
 
 /* ================= السجل ================= */
 let recTr=null;
-function record(){if(!recTr){const l=DB.attempts[DB.attempts.length-1];recTr=l?atTr(l):'tahsili'}const s=stats(recTr),st=DB.student,TL=inTrack(recTr),bio=unitW(recTr),U=bio?'الوحدة':'المهارة';
+function record(){if(!recTr||!inMyTrack(recTr)){const l=[...DB.attempts].reverse().find(a=>inMyTrack(atTr(a)));recTr=l?atTr(l):mySubjects()[0]}const s=stats(recTr),st=DB.student,TL=inTrack(recTr),bio=unitW(recTr),U=bio?'الوحدة':'المهارة';
   $('view').innerHTML=`<section class="band"><div class="wrap">
   <h2>سجلي وتحليل أدائي</h2>${contactBox(recTr)}<p class="small">نتائجك مرتبطة بحسابك برقم جوالك، وتحليل المهارات هنا من محاولات هذا الجهاز. بيانات حسابك لا تُشارك مع جهات خارجية، ولا تظهر إلا للمشرف والمدربين.</p>
-  <div class="card alt"><div class="form"><label>اسم الطالب<input id="sName" value="${esc(st.name)}" readonly></label><label>اسم المستخدم<input value="${esc(st.username||'')}" dir="ltr" readonly></label><label>رقم الجوال<input id="sPhone" type="tel" dir="ltr" value="${esc(st.phone||'')}" readonly></label><label>الصف الدراسي<input id="sCls" value="${esc(st.cls)}" readonly></label><label>المدينة<input value="${esc(st.city||'')}" readonly></label></div>
+  <div class="card alt"><div class="form"><label>اسم الطالب<input id="sName" value="${esc(st.name)}" readonly></label><label>اسم المستخدم<input value="${esc(st.username||'')}" dir="ltr" readonly></label><label>رقم الجوال<input id="sPhone" type="tel" dir="ltr" value="${esc(st.phone||'')}" readonly></label><label>الصف الدراسي<input id="sCls" value="${esc(st.cls)}" readonly></label><label>المدينة<input value="${esc(st.city||'')}" readonly></label><label>المسار الدراسي<input value="${esc(studyTrackLabel(myTrack()))}" readonly></label></div>
+   <fieldset class="trackpick" style="margin-top:14px"><legend>مسارك الدراسي</legend>
+    <p class="small" style="margin:0 0 8px">المنصة تعرض لك مواد مسارك بس. غيّره هنا لو احتجت، ونتائجك القديمة محفوظة زي ما هي.</p>
+    ${trackCards('myTrack',myTrack())}
+    <div class="row" style="margin-top:10px"><button type="button" class="pri" id="trackSave">حفظ المسار</button><span class="small" id="trackMsg"></span></div>
+   </fieldset>
    <p class="small" style="margin:8px 0 0">لتعديل الاسم أو الجوال أو الصف أو المدينة تواصل مع مشرف المنصة. <a href="#spass">تغيير كلمة المرور</a></p>
    <div class="row" style="margin-top:12px"><a class="btn wa" id="sWa" href="${waLink(recTr)}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><button id="sCopy">نسخ التقرير</button><span class="small" id="sMsg"></span></div>
    <p class="small" style="margin:8px 0 0">يُفتح واتساب برسالة جاهزة فيها نتائجك في ${TRK[recTr].name} إلى مدرب المادة، وتضغط أنت زر الإرسال. لإرسال مادة أخرى اخترها من الأزرار بالأسفل.</p></div>
-  <div class="tabs" style="margin-top:18px">${TRL.map(k=>`<button data-tr="${k}" class="${recTr===k?'on':''}">${TRK[k].name}</button>`).join('')}</div>
+  <div class="tabs" style="margin-top:18px">${mySubjects().map(k=>`<button data-tr="${k}" class="${recTr===k?'on':''}">${TRK[k].name}</button>`).join('')}</div>
   ${!s?`<div class="card" style="margin-top:18px;text-align:center"><h3>لا توجد نتائج بعد في ${TRK[recTr].name}</h3><p>ابدأ أول اختبار، وسيظهر هنا تحليل أدائك ونقاط ضعفك.</p><a class="btn pri" href="#tests">اذهب إلى الاختبارات</a></div>`:`
   <div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.done)} / ${ar(TL.length)}</b><span>اختبارات مختلفة</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div></div>
   <div class="split"><div class="card"><h3>تطور النتائج</h3><div class="prog">${s.at.slice(-12).map(a=>`<div title="${esc(a.title)}"><b>${ar(a.pct)}٪</b><i style="height:${Math.max(4,a.pct)}%;background:${barColor(a.pct)}"></i><span>${ar(TL.findIndex(([t])=>t.id===a.tid)+1)}</span></div>`).join('')}</div><p class="small">رقم الاختبار أسفل كل عمود، لآخر ${ar(Math.min(12,s.n))} محاولات.</p></div>
@@ -1338,9 +1390,19 @@ function record(){if(!recTr){const l=DB.attempts[DB.attempts.length-1];recTr=l?a
    <div class="row" style="margin-top:14px"><button id="sClear" style="color:var(--bad)">مسح السجل</button></div></div>`}
   </div></section>`;
   $('sWa').href=waLink(recTr);
+  $('trackSave').onclick=()=>{const sel=(document.querySelector('input[name=myTrack]:checked')||{}).value||'';
+    if(!sel||sel===myTrack()){$('trackMsg').textContent=sel?'ده مسارك الحالي أصلاً.':'اختر مساراً أولاً.';return}
+    modal('<h3>تغيير المسار</h3><p>مسارك الحالي «'+studyTrackLabel(myTrack())+'»، وهتغيّره إلى «'+studyTrackLabel(sel)+'». بعد الحفظ هتظهر لك مواد المسار الجديد بس، ونتائجك السابقة محفوظة.</p>',
+     [['رجوع'],['حفظ المسار الجديد','pri',async()=>{
+       const b=$('trackSave');b.disabled=true;b.textContent='جارٍ الحفظ...';
+       try{const j=await api('studentTrack',{track:sel});
+         DB.student.track=(j.student&&j.student.track)||studyTrackLabel(sel);saveDB();
+         recTr=null;paintHeader();record();
+         const m=$('trackMsg');if(m)m.textContent='تم حفظ مسارك الجديد: '+studyTrackLabel(sel)+'.';
+       }catch(x){b.disabled=false;b.textContent='حفظ المسار';$('trackMsg').textContent=x.message}}]])};
   $('sCopy').onclick=async()=>{try{await navigator.clipboard.writeText(reportText(recTr));$('sMsg').textContent='نُسخ التقرير.'}catch(e){modal(`<h3>نص التقرير</h3><textarea style="width:100%;height:280px;font:inherit" readonly>${esc(reportText())}</textarea>`,[['إغلاق']])}};
-  if(DB.history&&DB.history.length){const wrapEl=document.querySelector('#view .wrap');
-    if(wrapEl)wrapEl.insertAdjacentHTML('beforeend',`<div class="card" style="margin-top:20px"><h3>نتائجي المحفوظة في المنصة</h3><p class="small">كل نتائجك المرسلة بحسابك، حتى من أجهزة أخرى أو قبل إنشاء الحساب برقم الجوال نفسه.</p><div class="scroll"><table class="rv"><tr><th>التاريخ</th><th>المادة</th><th>الاختبار</th><th>الدرجة</th><th>النسبة</th></tr>${DB.history.map(h=>`<tr><td dir="ltr">${esc(h.time)}</td><td>${esc(h.track)}</td><td>${esc(h.test)}</td><td dir="ltr">${esc(h.score)}</td><td>${h.pct==null?'—':ar(h.pct)+'٪'}</td></tr>`).join('')}</table></div></div>`)}
+  if(DB.history&&DB.history.some(h=>mySubjects().some(k=>TRK[k].name===h.track))){const wrapEl=document.querySelector('#view .wrap');
+    if(wrapEl)wrapEl.insertAdjacentHTML('beforeend',`<div class="card" style="margin-top:20px"><h3>نتائجي المحفوظة في المنصة</h3><p class="small">كل نتائجك المرسلة بحسابك، حتى من أجهزة أخرى أو قبل إنشاء الحساب برقم الجوال نفسه.</p><div class="scroll"><table class="rv"><tr><th>التاريخ</th><th>المادة</th><th>الاختبار</th><th>الدرجة</th><th>النسبة</th></tr>${DB.history.filter(h=>mySubjects().some(k=>TRK[k].name===h.track)).map(h=>`<tr><td dir="ltr">${esc(h.time)}</td><td>${esc(h.track)}</td><td>${esc(h.test)}</td><td dir="ltr">${esc(h.score)}</td><td>${h.pct==null?'—':ar(h.pct)+'٪'}</td></tr>`).join('')}</table></div></div>`)}
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{lastResult=+b.dataset.v;go('result')});
   document.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{recTr=b.dataset.tr;record()});
   $('sClear')&&($('sClear').onclick=()=>modal('<h3>مسح السجل؟</h3><p>ستُحذف جميع نتائجك المحفوظة على هذا الجهاز نهائياً.</p>',[['رجوع'],['مسح السجل','pri',()=>{DB.attempts=[];saveDB();lastResult=null;record()}]]))}
@@ -1350,20 +1412,20 @@ function tools(){if(!window.BIO_REVIEW){$('view').innerHTML='<p class="loading">
   const conv=[['1/2','0.5','50'],['1/3','0.333...','33.3'],['2/3','0.666...','66.7'],['1/4','0.25','25'],['3/4','0.75','75'],['1/5','0.2','20'],['2/5','0.4','40'],['1/6','0.1666...','16.7'],['1/8','0.125','12.5'],['3/8','0.375','37.5'],['5/8','0.625','62.5'],['1/9','0.111...','11.1'],['1/10','0.1','10'],['1/20','0.05','5'],['1/25','0.04','4'],['1/50','0.02','2']];
   $('view').innerHTML=`<section class="band"><div class="wrap">
   <h2>أدوات الطالب</h2>
-  <div class="row" style="margin-bottom:18px">${[['bio-review','مراجعة الأحياء'],['formulas','القوانين الهندسية'],['algebra','الجبر والإحصاء'],['squares','المربعات والمكعبات'],['convert','تحويل الكسور'],['compare-tips','استراتيجية المقارنة'],['scratch','المسودة']].map(([h,t])=>`<a class="btn" href="#${h}">${t}</a>`).join('')}</div>
-  <div class="card" id="bio-review-s"><h3>مراجعة ليلة الاختبار، الأحياء (التحصيلي)</h3><p class="small">من كتاب «الأول في التحصيلي، الأحياء»، إعداد ${CFG.bioAuthor}.</p><div class="bio-rv">${(window.BIO_REVIEW||[]).map(([n,t,blocks])=>`<details><summary><i>${ar(n)}</i>${t}</summary>${blocks.map(b=>b[0]==='facts'?`<ul>${b[1].map(x=>`<li>${x}</li>`).join('')}</ul>`:b[0]==='table'?`<div class="scroll"><table class="ftab"><tr>${b[1].map(h=>`<th>${h}</th>`).join('')}</tr>${b[2].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`:`<p class="tipb">${b[1]}</p>`).join('')}</details>`).join('')}</div></div>
-  <div class="card" id="formulas-s" style="margin-top:18px"><h3>القوانين الهندسية</h3><div class="split">${FORMULAS.map(([h,l])=>`<div><h3 style="font-size:17px;color:var(--acc)">${h}</h3><table class="ftab">${l.map(([a,b])=>`<tr><td>${md(a)}</td><td>${md(b)}</td></tr>`).join('')}</table></div>`).join('')}</div></div>
-  <div class="card" id="algebra-s" style="margin-top:18px"><h3>قوانين جبرية وحسابية وإحصائية</h3><table class="ftab">${ALG.map(([a,b])=>`<tr><td>${a}</td><td>${md(b)}</td></tr>`).join('')}</table></div>
-  <div class="card" id="squares-s" style="margin-top:18px"><h3>مربعات الأعداد من ١ إلى ٢٠</h3><div class="sq">${sq.map(n=>`<div>${ar(n)}²<b>${ar(n*n)}</b></div>`).join('')}</div>
+  <div class="row" style="margin-bottom:18px">${[['bio-review','مراجعة الأحياء'],['formulas','القوانين الهندسية'],['algebra','الجبر والإحصاء'],['squares','المربعات والمكعبات'],['convert','تحويل الكسور'],['compare-tips','استراتيجية المقارنة'],['scratch','المسودة']].filter(([h])=>toolAllowed(h)).map(([h,t])=>`<a class="btn" href="#${h}">${t}</a>`).join('')}</div>
+  ${myGroups().includes('tahsili')?`<div class="card" id="bio-review-s"><h3>مراجعة ليلة الاختبار، الأحياء (التحصيلي)</h3><p class="small">من كتاب «الأول في التحصيلي، الأحياء»، إعداد ${CFG.bioAuthor}.</p><div class="bio-rv">${(window.BIO_REVIEW||[]).map(([n,t,blocks])=>`<details><summary><i>${ar(n)}</i>${t}</summary>${blocks.map(b=>b[0]==='facts'?`<ul>${b[1].map(x=>`<li>${x}</li>`).join('')}</ul>`:b[0]==='table'?`<div class="scroll"><table class="ftab"><tr>${b[1].map(h=>`<th>${h}</th>`).join('')}</tr>${b[2].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`:`<p class="tipb">${b[1]}</p>`).join('')}</details>`).join('')}</div></div>`:''}
+  ${myGroups().includes('qudrat')?`<div class="card" id="formulas-s" style="margin-top:18px"><h3>القوانين الهندسية</h3><div class="split">${FORMULAS.map(([h,l])=>`<div><h3 style="font-size:17px;color:var(--acc)">${h}</h3><table class="ftab">${l.map(([a,b])=>`<tr><td>${md(a)}</td><td>${md(b)}</td></tr>`).join('')}</table></div>`).join('')}</div></div>`:''}
+  ${myGroups().includes('qudrat')?`<div class="card" id="algebra-s" style="margin-top:18px"><h3>قوانين جبرية وحسابية وإحصائية</h3><table class="ftab">${ALG.map(([a,b])=>`<tr><td>${a}</td><td>${md(b)}</td></tr>`).join('')}</table></div>`:''}
+  ${myGroups().includes('qudrat')?`<div class="card" id="squares-s" style="margin-top:18px"><h3>مربعات الأعداد من ١ إلى ٢٠</h3><div class="sq">${sq.map(n=>`<div>${ar(n)}²<b>${ar(n*n)}</b></div>`).join('')}</div>
    <h3 style="margin-top:16px">مكعبات الأعداد من ١ إلى ١٠</h3><div class="sq">${cu.map(n=>`<div>${ar(n)}³<b>${ar(n**3)}</b></div>`).join('')}</div>
-   <h3 style="margin-top:16px">جذور شائعة</h3><div class="sq">${[['√2','1.414'],['√3','1.732'],['√5','2.236'],['√6','2.449'],['√7','2.646'],['√10','3.162']].map(([a,b])=>`<div>${ar(a)}<b>${ar(b)}</b></div>`).join('')}</div></div>
-  <div class="card" id="convert-s" style="margin-top:18px"><h3>تحويل الكسور</h3><div class="scroll"><table class="ftab"><tr><th>كسر عادي</th><th>كسر عشري</th><th>نسبة مئوية</th></tr>${conv.map(([a,b,c])=>`<tr><td>${md('['+a+']')}</td><td>${ar(b)}</td><td>${ar(c)}٪</td></tr>`).join('')}</table></div></div>
-  <div class="card" id="compare-tips-s" style="margin-top:18px"><h3>استراتيجية أسئلة المقارنة</h3><ol>
+   <h3 style="margin-top:16px">جذور شائعة</h3><div class="sq">${[['√2','1.414'],['√3','1.732'],['√5','2.236'],['√6','2.449'],['√7','2.646'],['√10','3.162']].map(([a,b])=>`<div>${ar(a)}<b>${ar(b)}</b></div>`).join('')}</div></div>`:''}
+  ${myGroups().includes('qudrat')?`<div class="card" id="convert-s" style="margin-top:18px"><h3>تحويل الكسور</h3><div class="scroll"><table class="ftab"><tr><th>كسر عادي</th><th>كسر عشري</th><th>نسبة مئوية</th></tr>${conv.map(([a,b,c])=>`<tr><td>${md('['+a+']')}</td><td>${ar(b)}</td><td>${ar(c)}٪</td></tr>`).join('')}</table></div></div>`:''}
+  ${myGroups().includes('qudrat')?`<div class="card" id="compare-tips-s" style="margin-top:18px"><h3>استراتيجية أسئلة المقارنة</h3><ol>
    <li>الخيارات ثابتة دائماً: (أ) الأولى أكبر، (ب) الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</li>
    <li>إذا كانت القيمتان أعداداً معلومة فقط، فالإجابة لا يمكن أن تكون (د).</li>
    <li>مع المتغيرات جرّب: عدداً موجباً، وسالباً، والصفر، والواحد، وكسراً بين الصفر والواحد.</li>
    <li>إذا تغيّر اتجاه المقارنة مع تغيّر العدد، فالإجابة (د).</li>
-   <li>يمكنك إضافة العدد نفسه للقيمتين أو طرحه منهما، أو الضرب في عدد موجب، دون أن تتغير المقارنة.</li></ol></div>
+   <li>يمكنك إضافة العدد نفسه للقيمتين أو طرحه منهما، أو الضرب في عدد موجب، دون أن تتغير المقارنة.</li></ol></div>`:''}
   <div class="card" id="scratch-s" style="margin-top:18px"><div class="row" style="justify-content:space-between"><h3>المسودة</h3><div class="row"><button id="pPen" class="pri">قلم</button><button id="pEr">ممحاة</button><button id="pClr">مسح الكل</button></div></div><canvas class="pad" id="pad"></canvas></div>
   </div></section>`;
   pad($('pad'),$('pPen'),$('pEr'),$('pClr'))}
