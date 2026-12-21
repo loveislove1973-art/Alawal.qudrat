@@ -488,3 +488,31 @@ textarea:focus{border-color:var(--navy2);box-shadow:0 0 0 4px rgba(242,183,5,.25
   body.printrep .bars .tr{border:1px solid #999}
 }
 
+
+/* ---- زر دخول الطاقم في الأعلى وحسابات الطلاب ---- */
+.staffTop{margin-inline-start:auto;background:linear-gradient(135deg,#ff9d2e,#f2762e);color:#fff;font-weight:800;text-decoration:none;border-radius:999px;padding:10px 20px;min-height:46px;display:inline-flex;align-items:center;box-shadow:0 6px 18px rgba(242,118,46,.4);white-space:nowrap}
+.staffTop:hover{background:linear-gradient(135deg,#ffb04d,#f2762e);transform:translateY(-1px)}
+.nav{margin-inline-start:0}
+body.inexam .staffTop{display:none}
+@media(max-width:900px){.staffTop{order:3;width:100%;justify-content:center;padding:8px 14px;font-size:15px}}
+@media print{.staffTop{display:none!important}}
+.authtabs{display:flex;gap:0;border-bottom:2px solid var(--line);margin-bottom:16px}
+.authtabs button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;box-shadow:none;margin-bottom:-2px;padding:10px 8px;font-size:17px}
+.authtabs button.on{border-bottom-color:var(--goldB);color:var(--acc);font-weight:800}
+#startForm form{display:grid;gap:12px}
+#startForm form label{display:grid;gap:4px;font-size:15px;font-weight:500}
+.passwrap{display:flex;gap:6px;flex-wrap:nowrap}
+.passwrap input{flex:1}
+.passwrap .eye{flex:none;min-height:46px;padding:4px 14px;font-size:14px}
+.citypick{position:relative;display:block}
+.citylist{position:absolute;top:calc(100% + 4px);inset-inline:0;z-index:15;background:var(--paper);border:1.5px solid var(--line);border-radius:10px;box-shadow:var(--shadow-lg);max-height:264px;overflow:auto;padding:4px}
+.citylist button{display:block;width:100%;text-align:start;border:0;background:none;box-shadow:none;border-radius:8px;min-height:44px;padding:8px 12px;font-weight:500}
+.citylist button:hover{background:var(--accBg);transform:none}
+.pendingbox{border:1.5px solid var(--gold);background:var(--goldBg);border-radius:var(--radius);padding:18px}
+.pendingbox h3{margin-top:0}
+.vcode{font-size:40px;font-weight:800;letter-spacing:10px;text-align:center;background:var(--paper);border:2px dashed var(--gold);border-radius:12px;padding:8px 4px;margin:12px 0;color:var(--acc)}
+.countrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.countchip{min-height:36px;padding:2px 14px;font-size:14px;font-weight:500}
+.countchip b{color:var(--acc)}
+.stacts{white-space:normal!important;min-width:210px}
+.stacts .sm,.stacts a.sm{min-height:34px;padding:2px 12px;font-size:14px;margin:2px 0}
