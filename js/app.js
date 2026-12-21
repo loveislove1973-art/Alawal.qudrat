@@ -23,7 +23,7 @@ const atTr=a=>a.tr||trOf(TESTS.find(t=>t.id===a.tid));
 const waContact=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent((tr?'السلام عليكم، أنا ':'السلام عليكم أستاذ السعيد، أنا ')+(DB.student.name||'طالب')+' من منصة الأول، وعندي استفسار'+(tr?' في '+TRK[tr].name:'')+': ')}`;
 const phTxt=tr=>'0'+ph(tr).slice(3);
 const phoneTxt='0'+CFG.whatsapp.slice(3);
-const contactBox=tr=>`<div class="contact"><b>${tr?'للتواصل في '+TRK[tr].name:'للتواصل مع مشرف المنصة'}</b><div class="row"><a class="btn wa" href="${waContact(tr)}" target="_blank" rel="noopener">مراسلة عبر واتساب</a><a class="btn" href="tel:+${ph(tr)}">اتصال</a></div><span class="small" dir="ltr">${ar(phTxt(tr))}</span></div>`;
+const contactBox=tr=>`<div class="contact"><b>${tr?'للتواصل في '+TRK[tr].name:'للتواصل مع مشرف المنصة'}</b><div class="row"><a class="btn wa" href="${waContact(tr)}" target="_blank" rel="noopener">مراسلة عبر واتساب</a><a class="btn" href="tel:+${ph(tr)}">اتصال هاتفي</a></div></div>`;
 /* فريق المدربين: يُقرأ من ورقة «المستخدمون» في جدول Google. الأسماء التالية تظهر فقط إذا تعذّر الوصول إلى الجدول */
 const TEAM_STATIC=[{name:'أ. ياسر شحاتة',tracks:['التحصيلي، الأحياء']},{name:'د. عصام قرني',tracks:['القدرات، القسم اللفظي']},{name:'أ. أحمد الدكروري',tracks:['التحصيلي، الكيمياء','التحصيلي، الفيزياء']}];
 const trLabel=tracks=>{const g={};tracks.forEach(t=>{const [a,b]=t.split('، ');(g[a]??=[]).push(b||'')});return Object.entries(g).map(([a,b])=>b.filter(Boolean).length?a+'، '+b.filter(Boolean).join(' و'):a).join('؛ ')};
@@ -41,6 +41,9 @@ const LET=['أ','ب','ج','د'];
 const COMPARE=['القيمة الأولى أكبر','القيمة الثانية أكبر','القيمتان متساويتان','المعطيات غير كافية'];
 const NUMW=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر','الرابع عشر','الخامس عشر','السادس عشر','السابع عشر','الثامن عشر','التاسع عشر','العشرون'];
 const TESTS=window.TESTS||[];
+const loadedScripts={};
+function loadScript(src){if(loadedScripts[src])return loadedScripts[src];loadedScripts[src]=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=()=>{delete loadedScripts[src];rej(new Error('تعذّر تحميل الاختبار. تأكد من الإنترنت وحاول مرة أخرى'))};document.head.appendChild(sc)});return loadedScripts[src]}
+async function loadTest(t){if(!t)return null;if(!t.questions)await loadScript(t.file);if(trOf(t)==='qudrat'&&!window.FIGS)await loadScript('js/figures.js?v=20261221');return t}
 
 /* ================= أدوات النص ================= */
 const $=i=>document.getElementById(i);
@@ -74,8 +77,8 @@ const barColor=p=>p>=80?'var(--ok)':p>=60?'var(--warn)':'var(--bad)';
 const fmt=s=>{s=Math.max(0,Math.round(s));return ar(String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'))};
 const dstr=ts=>{try{return new Date(ts).toLocaleDateString('ar-SA-u-ca-gregory-nu-arab',{day:'numeric',month:'long',year:'numeric'})}catch(e){return ar(new Date(ts).toLocaleDateString())}};
 const testName=i=>TESTS[i]?TESTS[i].title:'الاختبار '+(NUMW[i]||ar(i+1));
-const inTrack=tr=>TESTS.map((t,i)=>[t,i]).filter(([t])=>trOf(t)===tr);
-const nextInTrack=i=>{const tr=trOf(TESTS[i]);for(let j=i+1;j<TESTS.length;j++)if(trOf(TESTS[j])===tr)return j;return -1};
+const inTrack=tr=>TESTS.map((t,i)=>[t,i]).filter(([t])=>trOf(t)===tr&&!String(t.id).startsWith('bank:'));
+const nextInTrack=i=>{const tr=trOf(TESTS[i]);for(let j=i+1;j<TESTS.length;j++)if(trOf(TESTS[j])===tr&&!String(TESTS[j].id).startsWith('bank:'))return j;return -1};
 
 /* ================= التخزين على جهاز الطالب ================= */
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
@@ -173,7 +176,7 @@ async function api(action,data){
   try{r=await fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action,token:staffS()?.token},data||{}))})}
   catch(e){throw new Error('تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم حاول مرة أخرى')}
   let j;try{j=await r.json()}catch(e){throw new Error('رد غير متوقع من الخادم. تأكد من نشر النسخة الجديدة من سكربت Google')}
-  if(action!=='login'&&j.ok&&j.n!=null&&!j.token)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. انشر إصداراً جديداً من السكربت.');
+  if(action!=='login'&&action!=='bankImport'&&j.ok&&j.n!=null&&!j.token)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. انشر إصداراً جديداً من السكربت.');
   if(!j.ok){if(/انتهت الجلسة|موقوف/.test(j.error||'')&&action!=='login'){staffSave(null);SF.rows=SF.users=null}throw new Error(j.error||'حدث خطأ')}
   return j}
 
@@ -229,12 +232,12 @@ function staffPanel(){const s=staffS(),u=s.user,adm=isAdmin();
   $('view').innerHTML=`<section class="band staff"><div class="wrap">
    <div class="shead"><div><h1>${adm?'لوحة المشرف':'لوحة المدرب'}</h1><p class="small">${esc(u.name)} (<span dir="ltr">${esc(u.username)}</span>)${adm?' · كل المواد':' · '+esc(u.tracks.join('، '))}</p></div>
     <div class="row"><button id="sPw">تغيير كلمة المرور</button><button id="sOut">خروج</button></div></div>
-   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button>${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
+   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="bank" class="${SF.tab==='bank'?'on':''}">بنك الأسئلة</button><button role="tab" data-tab="bld" class="${SF.tab==='bld'?'on':''}">بناء الاختبارات</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button>${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
    <div id="sBody"></div></div></section>`;
   $('sOut').onclick=async()=>{try{await api('logout')}catch(e){}staffSave(null);go('login')};
   $('sPw').onclick=passForm;
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;staffPanel()});
-  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='vid')vidTab();else resultsTab()}
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;SF.bedit=null;SF.eedit=null;staffPanel()});
+  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='vid')vidTab();else if(SF.tab==='bank')bankTab();else if(SF.tab==='bld')examsTab();else resultsTab()}
 
 function staffErr(m){$('sBody').innerHTML=`<div class="card"><p class="err">${esc(m)}</p>${staffS()?'<button id="sRetry">إعادة المحاولة</button>':'<button id="sRe">تسجيل الدخول</button>'}</div>`;
   const a=$('sRetry'),b=$('sRe');if(a)a.onclick=()=>{SF.rows=SF.users=null;staffPanel()};if(b)b.onclick=()=>staffView()}
@@ -246,7 +249,7 @@ async function resultsTab(){const B=$('sBody');
   if(f.test&&!testsL.includes(f.test))f.test='';
   const q=f.q.trim(),rows=inTr.filter(r=>(!f.test||r.test===f.test)&&(!q||r.name.includes(q)||toEn(r.phone).includes(toEn(q))));
   const pcts=rows.map(r=>Number(r.pct)).filter(n=>!isNaN(n)),avg=pcts.length?Math.round(pcts.reduce((a,b)=>a+b,0)/pcts.length):null,stu=new Set(rows.map(r=>r.phone||r.name)).size;
-  B.innerHTML=`<div class="sfilter">
+  B.innerHTML=`<div id="dashBox"></div>${isAdmin()?'<div class="row" style="margin-bottom:12px"><button id="dashBackup">نسخة احتياطية (JSON)</button><span class="small">تنزيل بيانات المنصة كاملة من الخادم في ملف واحد.</span></div>':''}<div class="sfilter">
     <label>المادة<select id="fTr"><option value="">${isAdmin()?'كل المواد':'كل موادي'}</option>${tracks.map(t=>`<option ${t===f.track?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
     <label>الاختبار<select id="fTe"><option value="">كل الاختبارات</option>${testsL.map(t=>`<option ${t===f.test?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
     <label>بحث بالاسم أو الجوال<input id="fQ" value="${esc(f.q)}"></label>
@@ -255,6 +258,7 @@ async function resultsTab(){const B=$('sBody');
    ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>التاريخ</th><th>الطالب</th><th>الجوال</th><th>الصف</th><th>المادة</th><th>الاختبار</th><th>الدرجة</th><th>النسبة</th><th>المدة</th><th>وحدات ضعيفة</th></tr></thead><tbody>
     ${rows.slice(0,500).map(r=>`<tr><td dir="ltr">${esc(r.time)}</td><td>${esc(r.name)}${/انتهى/.test(r.event)?' <small class="small">(انتهى الوقت)</small>':''}</td><td dir="ltr">${esc(r.phone)}</td><td>${esc(r.cls)}</td><td>${esc(r.track)}</td><td>${esc(r.test)}</td><td dir="ltr">${esc(r.score)}</td><td>${r.pct===''?'':esc(r.pct)+'٪'}</td><td>${esc(r.minutes)}</td><td>${esc(r.weak)}</td></tr>`).join('')}
    </tbody></table></div>${rows.length>500?'<p class="small">يظهر هنا أحدث ٥٠٠ نتيجة، والملف المنزَّل فيه كل النتائج المطابقة.</p>':''}`:''}`;
+  dashSummary();
   $('fTr').onchange=e=>{f.track=e.target.value;f.test='';resultsTab()};
   $('fTe').onchange=e=>{f.test=e.target.value;resultsTab()};
   $('fQ').oninput=e=>{f.q=e.target.value;clearTimeout(SF.qt);SF.qt=setTimeout(()=>{resultsTab();const i=$('fQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)};
@@ -411,18 +415,361 @@ async function lessonsView(tr){const V=$('view');
   $('lsPrev').onclick=()=>pick(order[i-1].id);$('lsNext').onclick=()=>pick(order[i+1].id);
   V.querySelectorAll('[data-ls]').forEach(b=>b.onclick=()=>pick(b.dataset.ls))}
 
+
+/* ================= بنك الأسئلة ================= */
+/* أسئلة البنك واختباراته في جدول Google، ولا تصل الإجابة الصحيحة إلى جهاز الطالب إلا بعد التسليم.
+   خيارات كل سؤال تُخلط لكل طالب، وoptMap يحفظ ترتيب الخلط لردّ الإجابة إلى ترتيبها الأصلي عند التصحيح. */
+const subjName=c=>TRK[c]?TRK[c].name:(c||'');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+/* خلط ثابت ببذرة رقم المحاولة، فلا يتغير ترتيب الخيارات إن أُعيد تجهيز الاختبار نفسه */
+function seedRand(seed){let h=2166136261;const s=String(seed);for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}let a=h>>>0;
+  return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const perm=(n,rand)=>{const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const stuPayload=()=>({name:DB.student.name,phone:normPhone(DB.student.phone)||DB.student.phone,cls:DB.student.cls});
+const bankQ=q=>({type:q.skill||'بنك الأسئلة',skill:q.skill||'',text:q.text,choices:q.choices,figure:q.img?{img:q.img}:null,difficulty:q.difficulty||''});
+function registerBankTest(t){const i=TESTS.findIndex(x=>x.id===t.id);if(i>=0)TESTS[i]=t;else TESTS.push(t);return t}
+/* بعد تحديث الصفحة يضيع الاختبار المركّب من الذاكرة، فيُعاد تركيبه من نسخة الأسئلة المحفوظة مع X (بلا إجابات) */
+function restoreBankX(){if(X&&X.bank&&Array.isArray(X.bank.qs)&&X.bank.qs.length)
+  registerBankTest({id:X.tid,title:X.bank.title,track:X.bank.subject,minutes:X.bank.minutes,n:X.bank.qs.length,bank:'اختبار من بنك الأسئلة',questions:X.bank.qs})}
+
+/* ---- اختبارات البنك المفتوحة للطلاب ---- */
+let PUBEX=load('alawal-public-exams',null);   /* نسخة محفوظة لخمس دقائق حتى لا نضرب الخادم مع كل صفحة */
+async function getPublicExams(force){if(!force&&PUBEX&&Date.now()-PUBEX.t<5*60000)return PUBEX.list;
+  try{const l=(await api('publicExams')).exams||[];PUBEX={t:Date.now(),list:l};save('alawal-public-exams',PUBEX);return l}
+  catch(e){if(PUBEX)return PUBEX.list;throw e}}
+function bankExamCard(e){const b=bestOf('bank:'+e.id);
+  return `<div class="tcard ${esc(e.subject)} bankcard"><span class="trb">${esc(TRK[e.subject]?TRK[e.subject].short:subjName(e.subject))} · اختبار من بنك الأسئلة</span><h3>${esc(e.title)}</h3>
+  <span class="meta">${ar(e.count)} سؤالاً · ${ar(e.minutes)} دقيقة${e.attempts?` · المحاولات المسموحة ${ar(e.attempts)}`:''}${e.review?'':' · دون مراجعة إجابات'}</span>
+  <span class="best ${b==null?'b-new':pctCls(b)}">${b==null?'جديد':'أفضل نتيجة '+ar(b)+'٪'}</span>
+  <button class="${b==null?'pri':''}" data-bank-exam="${esc(e.id)}">${b==null?'ابدأ الاختبار':'أعد الاختبار'}</button></div>`}
+const practiceCard=tr=>`<a class="tcard ${tr} practicecard" href="#bank-${tr}"><span class="trb">${TRK[tr].short}</span><h3>تدريب بنك الأسئلة</h3><span class="meta">أسئلة تدريبية من بنك ${TRK[tr].subj} مع تصحيح وشرح فوري لكل سؤال</span><span class="btn gold">ابدأ التدريب</span></a>`;
+async function fillBankCards(){const boxes=[...document.querySelectorAll('[data-bank-cards]')];if(!boxes.length)return;
+  let list;try{list=await getPublicExams()}catch(e){boxes.forEach(b=>b.innerHTML='');return}
+  boxes.forEach(b=>{const tr=b.dataset.bankCards,L=list.filter(e=>!tr||e.subject===tr);
+    b.innerHTML=L.length?`<h3 class="bankh">اختبارات من بنك الأسئلة</h3><div class="grid">${L.map(bankExamCard).join('')}</div>`:''});
+  document.querySelectorAll('[data-bank-exam]').forEach(btn=>btn.onclick=()=>startBankExam(btn.dataset.bankExam))}
+
+function startBankExam(examId){const e=(PUBEX&&PUBEX.list||[]).find(x=>String(x.id)===String(examId));
+  if(!studentOK())return askStudent(()=>startBankExam(examId));
+  if(X&&X.tid==='bank:'+examId)return go('exam');
+  const begin=async()=>{const attemptId=uid();
+    modal('<h3>جارٍ تجهيز الاختبار...</h3><p>تُسحب أسئلتك من بنك الأسئلة الآن.</p>',[]);
+    let j;try{j=await api('startBankExam',{examId,attemptId,student:stuPayload()})}
+    catch(err){return modal('<h3>تعذّر بدء الاختبار</h3><p class="err">'+esc(err.message)+'</p>',[['رجوع','pri']])}
+    $('modal').innerHTML='';
+    const ex=j.exam||{},qs0=j.questions||[];
+    if(!qs0.length)return modal('<h3>لا توجد أسئلة</h3><p>لا توجد أسئلة متاحة في هذا الاختبار حالياً.</p>',[['رجوع','pri']]);
+    const rand=seedRand(attemptId),optMap=qs0.map(q=>perm((q.choices||[]).length,rand));
+    const qs=qs0.map((q,i)=>{const m=bankQ(q);m.choices=optMap[i].map(o=>q.choices[o]);return m});
+    const title=ex.title||(e&&e.title)||'اختبار بنك الأسئلة',subject=ex.subject||(e&&e.subject)||'qudrat',minutes=+ex.minutes||(e&&e.minutes)||qs.length;
+    registerBankTest({id:'bank:'+examId,title,track:subject,minutes,n:qs.length,bank:'اختبار من بنك الأسئلة',questions:qs});
+    toSheet('بدء اختبار',{track:subjName(subject),test:title});
+    X={tid:'bank:'+examId,cur:0,ans:{},flag:{},endAt:Date.now()+minutes*60000,screen:'exam',filter:'all',
+       bank:{examId,attemptId,qids:qs0.map(q=>q.id),optMap,review:ex.review,qs,subject,title,minutes}};
+    saveX();go('exam')};
+  if(X)return modal(`<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت هذا الاختبار فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>`,[['رجوع'],['ابدأ الاختبار الجديد','pri',begin]]);
+  modal(`<h3>${esc(e?e.title:'اختبار بنك الأسئلة')}</h3><p>${e?`${ar(e.count)} سؤالاً في ${ar(e.minutes)} دقيقة. `:''}اختبار من بنك الأسئلة، وتُخلط خيارات كل سؤال. يمكنك التنقل بين الأسئلة وتمييز ما تريد مراجعته، وينتهي الاختبار تلقائياً عند انتهاء الوقت.${e&&e.attempts?` المحاولات المسموحة: ${ar(e.attempts)}.` :''}${e&&!e.review?' مراجعة الإجابات معطّلة في هذا الاختبار.':''}</p>`,[['رجوع'],['ابدأ الآن','pri',begin]])}
+
+const gradeBank=(meta,answersOriginal,sec,timeout)=>api('gradeBankExam',{examId:meta.examId,attemptId:meta.attemptId,qids:meta.qids,answers:answersOriginal,
+  student:stuPayload(),minutes:Math.round(sec/60),timeout:!!timeout,device:navigator.userAgent.slice(0,120)});
+function bankAttempt(g,meta,qs,ansDisp,optMap,sec,ts){
+  const items=qs.map((q,i)=>({t:q.type,k:q.skill||q.type,c:0,ok:g.okFlags&&g.okFlags[i]?1:0,a:ansDisp[i]??null}));
+  const review=g.review?g.review.map((r,i)=>r?{answer:optMap[i].indexOf(r.answer),explain:r.explain||''}:null):null;
+  return{tid:'bank:'+meta.examId,tr:meta.subject,title:meta.title,ts:ts||Date.now(),score:g.score,total:g.total,pct:g.pct,sec,items,review,qs,bank:true,examId:meta.examId,reviewLocked:!g.review}}
+
+/* ---- تدريب بنك الأسئلة: سؤال بسؤال، والتصحيح في الخادم فلا حاجة لحارس النسخ ---- */
+let PR=null;
+async function bankPracticeView(tr){const V=$('view'),T=TRK[tr];
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs([T.name,'#t-'+tr],['تدريب بنك الأسئلة'])}<p class="loading">جارٍ تحميل أسئلة التدريب...</p></div></section>`;
+  let j;try{j=await api('bankPractice',{subject:tr})}catch(e){
+    if(location.hash.slice(1)!=='bank-'+tr)return;
+    V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs([T.name,'#t-'+tr],['تدريب بنك الأسئلة'])}<div class="card"><p class="err">تعذّر تحميل التدريب. ${esc(e.message)}</p><button id="prRe">إعادة المحاولة</button></div></div></section>`;
+    $('prRe').onclick=()=>bankPracticeView(tr);return}
+  if(location.hash.slice(1)!=='bank-'+tr)return;
+  if(j.locked){PR=null;V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs([T.name,'#t-'+tr],['تدريب بنك الأسئلة'])}
+    <div class="card"><h2>تدريب بنك الأسئلة، ${T.subj}</h2><p>التدريب مقفل حالياً${j.examTitle?` أثناء فتح «${esc(j.examTitle)}»`:''} حتى لا تظهر أسئلة الاختبار قبل أدائه. جرّب لاحقاً بعد إغلاق الاختبار.</p>
+    <p><a class="btn" href="#t-${tr}">اختبارات ${T.subj}</a></p></div></div></section>`;return}
+  const qs=(j.questions||[]).map(q=>Object.assign(bankQ(q),{qid:q.id}));
+  if(!qs.length){V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs([T.name,'#t-'+tr],['تدريب بنك الأسئلة'])}<div class="card"><h2>تدريب بنك الأسئلة، ${T.subj}</h2><p>لا توجد أسئلة تدريبية متاحة في هذه المادة بعد.</p></div></div></section>`;return}
+  PR={tr,all:qs,qs:perm(qs.length,Math.random).map(i=>qs[i]),cur:0,ok:0,done:0,sel:null,res:null,busy:false};
+  paintPractice()}
+function paintPractice(){if(!PR)return;const T=TRK[PR.tr],V=$('view');
+  if(PR.cur>=PR.qs.length){V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs([T.name,'#t-'+PR.tr],['تدريب بنك الأسئلة'])}
+    <div class="card" style="text-align:center"><h2>انتهى التدريب</h2><p>أجبت إجابة صحيحة عن ${ar(PR.ok)} من ${ar(PR.done)} سؤالاً (${ar(PR.done?Math.round(PR.ok/PR.done*100):0)}٪).</p>
+    <div class="row" style="justify-content:center"><button class="pri" id="prAgain">تدريب جديد بخلط الأسئلة</button><a class="btn" href="#t-${PR.tr}">اختبارات ${T.subj}</a></div></div></div></section>`;
+    $('prAgain').onclick=()=>{PR.qs=perm(PR.all.length,Math.random).map(i=>PR.all[i]);PR.cur=0;PR.ok=0;PR.done=0;PR.sel=null;PR.res=null;paintPractice()};return}
+  const q=PR.qs[PR.cur],res=PR.res;
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs([T.name,'#t-'+PR.tr],['تدريب بنك الأسئلة'])}
+   <div class="row" style="justify-content:space-between"><h2 class="prtitle"><img src="img/mascot.svg" alt="فطين" width="40" height="40">تدريب بنك الأسئلة، ${T.subj}</h2><span class="tag">صحيح ${ar(PR.ok)} من ${ar(PR.done)}</span></div>
+   <div class="prprog"><i style="width:${Math.round(PR.cur/PR.qs.length*100)}%"></i></div>
+   <p class="small">السؤال ${ar(PR.cur+1)} من ${ar(PR.qs.length)}${q.skill?' · '+esc(q.skill):''}${q.difficulty?' · '+esc(q.difficulty):''}</p>
+   <div class="card">${qText(q)}
+    <div class="prch">${q.choices.map((c,i)=>{let cls='';if(res){if(i===res.answer)cls='ok';else if(i===PR.sel)cls='no'}else if(i===PR.sel)cls='on';
+      return `<button data-pr="${i}" class="${cls}" ${res||PR.busy?'disabled':''}><span class="l">${LET[i]}</span><span>${md(c)}</span></button>`}).join('')}</div>
+    ${res?`<div class="prres ${res.correct?'ok':'no'}"><b>${res.correct?'إجابة صحيحة':'إجابة خاطئة، والصحيحة '+LET[res.answer]}</b>${res.explain?`<p>${md(res.explain)}</p>`:''}</div>`:''}
+    <div class="row" style="margin-top:14px">${res?`<button class="pri" id="prNext">${PR.cur<PR.qs.length-1?'السؤال التالي':'إنهاء التدريب'}</button>`:''}
+    <span style="flex:1"></span><button id="prShuffle">خلط وإعادة البدء</button></div>
+   </div></div></section>`;
+  V.querySelectorAll('[data-pr]').forEach(b=>b.onclick=async()=>{if(PR.res||PR.busy)return;PR.busy=true;PR.sel=+b.dataset.pr;paintPractice();
+    try{const r=await api('checkBankAnswer',{qid:q.qid,choice:PR.sel});PR.res=r;PR.done++;if(r.correct)PR.ok++}
+    catch(e){PR.sel=null;modal('<h3>تعذّر التحقق</h3><p class="err">'+esc(e.message)+'</p>',[['حسناً','pri']])}
+    PR.busy=false;paintPractice()});
+  const nx=$('prNext');if(nx)nx.onclick=()=>{PR.cur++;PR.sel=null;PR.res=null;paintPractice();scrollTo(0,0)};
+  $('prShuffle').onclick=()=>{PR.qs=perm(PR.all.length,Math.random).map(i=>PR.all[i]);PR.cur=0;PR.ok=0;PR.done=0;PR.sel=null;PR.res=null;paintPractice()};
+  bindZoom()}
+
+/* ---- بنك الأسئلة في لوحة المدرب: يرى أسئلة زملائه في مادته ولا يعدّل إلا أسئلته ---- */
+async function ensureBank(force){if(force||!SF.bank)SF.bank=await api('bankList');return SF.bank}
+const bankSkills=(subject)=>[...new Set((SF.bank?SF.bank.questions:[]).filter(q=>!subject||q.subject===subject).map(q=>q.skill).filter(Boolean))].sort();
+const canEditQ=q=>!!(q.mine||isAdmin());
+async function bankTab(){const B=$('sBody');
+  if(!SF.bank){B.innerHTML='<p class="loading">جارٍ تحميل بنك الأسئلة...</p>';try{await ensureBank()}catch(e){return staffErr(e.message)}}
+  SF.bf=SF.bf||{subject:'',q:''};const f=SF.bf,subs=SF.bank.subjects||[];
+  if(f.subject&&!subs.includes(f.subject))f.subject='';
+  const q=f.q.trim(),L=SF.bank.questions.filter(x=>(!f.subject||x.subject===f.subject)&&(!q||(x.text+' '+(x.skill||'')+' '+(x.choices||[]).join(' ')).includes(q)));
+  B.innerHTML=`<div class="sfilter">
+    <label>المادة<select id="bkSub"><option value="">كل موادي</option>${subs.map(s=>`<option value="${esc(s)}" ${s===f.subject?'selected':''}>${esc(subjName(s))}</option>`).join('')}</select></label>
+    <label>بحث في الأسئلة<input id="bkQ" value="${esc(f.q)}" placeholder="نص السؤال أو المهارة"></label>
+    <div class="row"><button id="bkRe">تحديث</button><button class="pri" id="bkNew" ${subs.length?'':'disabled'}>إضافة سؤال</button></div></div>
+   <div id="bkForm"></div>
+   <details class="card bkimp"><summary><b>استيراد أسئلة من ملف CSV</b></summary>
+    <p class="small">الأعمدة بالترتيب: المهارة، السؤال، أ، ب، ج، د، الإجابة (أ/ب/ج/د أو 1-4)، الشرح، الصورة (رابط)، الصعوبة (سهل/متوسط/صعب). نزّل القالب واملأه في Excel ثم احفظه CSV بصيغة UTF-8.</p>
+    <div class="sfilter"><label>مادة الاستيراد<select id="bkImpSub">${subs.map(s=>`<option value="${esc(s)}" ${s===(f.subject||subs[0])?'selected':''}>${esc(subjName(s))}</option>`).join('')}</select></label>
+    <label>ملف CSV<input type="file" id="bkImpFile" accept=".csv,text/csv"></label>
+    <div class="row"><button id="bkTpl">تنزيل القالب</button><button class="pri" id="bkImpGo">استيراد</button></div></div>
+    <div id="bkImpRes"></div></details>
+   <p class="small">${ar(L.length)} سؤالاً${f.subject?' في '+esc(subjName(f.subject)):''}. أسئلة زملائك في مادتك ظاهرة للاطلاع فقط، وتعدّل أسئلتك أنت${isAdmin()?' (والمشرف يعدّل الكل)':''}. السؤال المخفي لا يدخل الاختبارات ولا التدريب.</p>
+   <div class="bqlist">${L.slice(0,300).map(x=>`<div class="bq ${x.hidden?'off':''}">
+     <div class="bqhead"><span class="bdg">${esc(subjName(x.subject))}</span>${x.skill?`<span class="bdg">${esc(x.skill)}</span>`:''}${x.difficulty?`<span class="bdg warn">${esc(x.difficulty)}</span>`:''}${x.hidden?'<span class="bdg bad">مخفي</span>':''}${x.mine?'<span class="bdg ok">سؤالي</span>':`<span class="bdg">${esc(x.byName||'زميل')}</span>`}
+     <span style="flex:1"></span>${canEditQ(x)?`<button class="sm" data-bke="${esc(x.id)}">تعديل</button> <button class="sm" data-bkd="${esc(x.id)}">حذف</button>`:''}</div>
+     <div class="bqtext">${md(x.text)}</div>
+     ${x.img?`<div class="fig"><img src="${esc(x.img)}" alt="صورة السؤال" data-zoom="1"></div>`:''}
+     <ol class="bqch">${(x.choices||[]).map((c,i)=>`<li class="${i===x.answer?'ok':''}">${LET[i]}) ${md(c)}${i===x.answer?' ✓':''}</li>`).join('')}</ol>
+     ${x.explain?`<p class="small">الشرح: ${md(x.explain)}</p>`:''}</div>`).join('')||'<p>لا توجد أسئلة مطابقة.</p>'}</div>
+   ${L.length>300?'<p class="small">يظهر هنا أول ٣٠٠ سؤال، فاستعمل البحث أو تصفية المادة.</p>':''}`;
+  $('bkSub').onchange=e=>{f.subject=e.target.value;SF.bedit=null;bankTab()};
+  $('bkQ').oninput=e=>{f.q=e.target.value;clearTimeout(SF.bqt);SF.bqt=setTimeout(()=>{bankTab();const i=$('bkQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)};
+  $('bkRe').onclick=async()=>{SF.bank=null;bankTab()};
+  $('bkNew').onclick=()=>{SF.bedit={id:'',subject:f.subject||subs[0],skill:'',text:'',choices:['','','',''],answer:0,explain:'',img:'',difficulty:'',hidden:false};bankForm()};
+  B.querySelectorAll('[data-bke]').forEach(b=>b.onclick=()=>{const x=SF.bank.questions.find(y=>String(y.id)===b.dataset.bke);SF.bedit=Object.assign({},x,{choices:(x.choices||[]).slice()});bankForm()});
+  B.querySelectorAll('[data-bkd]').forEach(b=>b.onclick=()=>{const x=SF.bank.questions.find(y=>String(y.id)===b.dataset.bkd);
+    modal(`<h3>حذف السؤال</h3><p>سيُحذف هذا السؤال من البنك نهائياً، ولن يظهر في أي اختبار من البنك بعد الآن.</p><p class="small">${esc(String(x.text).slice(0,160))}</p>`,[['رجوع'],['حذف','pri',async()=>{try{await api('bankDelete',{id:x.id});SF.bank=null;SF.bedit=null;bankTab()}catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]])});
+  $('bkTpl').onclick=downloadBankTemplate;
+  $('bkImpGo').onclick=importBankCSV;
+  if(SF.bedit)bankForm();
+  bindZoom()}
+
+function bankForm(){const v=SF.bedit,box=$('bkForm');if(!box)return;const subs=SF.bank.subjects||[];
+  box.innerHTML=`<form class="card ufm" id="bkF" novalidate><h3>${v.id?'تعديل سؤال':'إضافة سؤال إلى البنك'}</h3>
+   <div class="form">
+    <label>المادة<select id="bkFSub">${subs.map(s=>`<option value="${esc(s)}" ${s===v.subject?'selected':''}>${esc(subjName(s))}</option>`).join('')}</select></label>
+    <label>المهارة أو الوحدة<input id="bkFSkill" list="bkSkills" value="${esc(v.skill||'')}" placeholder="مثال: النسبة المئوية"><datalist id="bkSkills">${bankSkills(v.subject).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></label>
+    <label>الصعوبة<select id="bkFDif">${['','سهل','متوسط','صعب'].map(d=>`<option value="${d}" ${d===(v.difficulty||'')?'selected':''}>${d||'غير محددة'}</option>`).join('')}</select></label>
+   </div>
+   <label class="blab">نص السؤال<textarea id="bkFText" rows="3">${esc(v.text||'')}</textarea></label>
+   <div class="bkchoices">${[0,1,2,3].map(i=>`<label class="bkch"><input type="radio" name="bkAns" value="${i}" ${v.answer===i?'checked':''}><span>${LET[i]}</span><input id="bkFC${i}" value="${esc((v.choices||[])[i]||'')}" placeholder="الخيار ${LET[i]}"></label>`).join('')}</div>
+   <p class="small">اختر الدائرة بجانب الخيار الصحيح.</p>
+   <label class="blab">شرح الإجابة (يظهر للطالب في المراجعة والتدريب)<textarea id="bkFExp" rows="2">${esc(v.explain||'')}</textarea></label>
+   <div class="form">
+    <label>صورة السؤال: ارفع ملفاً<input type="file" id="bkFFile" accept="image/*"></label>
+    <label>أو الصق رابط صورة<input id="bkFImg" dir="ltr" value="${esc(v.img||'')}" placeholder="https://..."></label>
+   </div>
+   <p class="small" id="bkImgMsg"></p><div id="bkImgPrev">${v.img?`<div class="fig"><img src="${esc(v.img)}" alt="معاينة صورة السؤال"></div>`:''}</div>
+   <label class="uact"><input type="checkbox" id="bkFHide" ${v.hidden?'checked':''}> مخفي (لا يدخل الاختبارات ولا التدريب)</label>
+   <p class="small err" id="bkFErr" role="alert"></p>
+   <div class="row"><button type="button" id="bkFCancel">إلغاء</button><button class="pri" type="submit" id="bkFSave">حفظ السؤال</button></div></form>`;
+  $('bkFSub').onchange=e=>{$('bkSkills').innerHTML=bankSkills(e.target.value).map(s=>`<option value="${esc(s)}">`).join('')};
+  $('bkFImg').oninput=e=>{v.img=e.target.value.trim();$('bkImgPrev').innerHTML=v.img?`<div class="fig"><img src="${esc(v.img)}" alt="معاينة صورة السؤال"></div>`:''};
+  $('bkFFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;const msg=$('bkImgMsg');msg.textContent='جارٍ تصغير الصورة ورفعها...';
+    try{const data=await shrinkImage(file,1100);const j=await api('uploadImage',{data});v.img=j.url;$('bkFImg').value=j.url;
+      $('bkImgPrev').innerHTML=`<div class="fig"><img src="${esc(j.url)}" alt="معاينة صورة السؤال"></div>`;msg.textContent='رُفعت الصورة.'}
+    catch(err){msg.textContent='تعذّر رفع الصورة: '+err.message}};
+  $('bkFCancel').onclick=()=>{SF.bedit=null;box.innerHTML=''};
+  $('bkF').onsubmit=async e=>{e.preventDefault();const b=$('bkFSave'),er=$('bkFErr');
+    const question={subject:$('bkFSub').value,skill:$('bkFSkill').value.trim(),text:$('bkFText').value.trim(),
+      choices:[0,1,2,3].map(i=>$('bkFC'+i).value.trim()),answer:+((box.querySelector('input[name=bkAns]:checked')||{}).value||0),
+      explain:$('bkFExp').value.trim(),img:$('bkFImg').value.trim(),difficulty:$('bkFDif').value,hidden:$('bkFHide').checked};
+    if(v.id)question.id=v.id;
+    if(!question.text){er.textContent='اكتب نص السؤال.';return}
+    if(question.choices.some(c=>!c)){er.textContent='اكتب الخيارات الأربعة كلها.';return}
+    b.disabled=true;b.textContent='جارٍ الحفظ...';er.textContent='';
+    try{await api('bankSave',{question});SF.bedit=null;SF.bank=null;SF.bf.subject=question.subject;await bankTab()}
+    catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ السؤال'}};
+  box.scrollIntoView({block:'nearest'});$('bkFText').focus()}
+
+/* الصورة تُصغّر قبل الرفع حتى لا تثقل ورقة الجدول ولا تبطئ تحميل السؤال على الطالب */
+function shrinkImage(file,max){return new Promise((res,rej)=>{const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(url);const sc=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));
+    const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.naturalWidth*sc));cv.height=Math.max(1,Math.round(im.naturalHeight*sc));
+    const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(im,0,0,cv.width,cv.height);
+    res(cv.toDataURL('image/jpeg',.85))};
+  im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('الملف لا يبدو صورة صالحة'))};im.src=url})}
+
+/* Excel بالعربية يحفظ CSV بفاصلة منقوطة غالباً، فنكتشف الفاصل من أول سطر */
+function parseCSV(text){text=String(text||'').replace(/^\uFEFF/,'');
+  const first=text.split(/\r?\n/)[0]||'',delim=(first.split(';').length>first.split(',').length)?';':(first.includes('\t')?'\t':',');
+  const rows=[];let row=[],cell='',inQ=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(inQ){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else inQ=false}else cell+=c}
+    else if(c==='"')inQ=true;
+    else if(c===delim){row.push(cell);cell=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);cell='';if(row.some(x=>x.trim()!==''))rows.push(row);row=[]}
+    else cell+=c}
+  row.push(cell);if(row.some(x=>x.trim()!==''))rows.push(row);return rows}
+const csvAnswer=v=>{v=toEn(String(v||'').trim());const m={'أ':0,'ا':0,'ب':1,'ج':2,'د':3,'a':0,'b':1,'c':2,'d':3,'A':0,'B':1,'C':2,'D':3};
+  if(v in m)return m[v];const n=parseInt(v,10);return n>=1&&n<=4?n-1:-1};
+function downloadBankTemplate(){const H=['المهارة','السؤال','أ','ب','ج','د','الإجابة','الشرح','الصورة','الصعوبة'];
+  const ex=['النسبة المئوية','ما ٢٠٪ من ٥٠؟','٥','١٠','١٥','٢٠','ب','٢٠٪ × ٥٠ = ١٠','','سهل'];
+  const blob=new Blob(['\uFEFF'+[H,ex].map(r=>r.map(c=>/[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='قالب بنك الأسئلة.csv';document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+async function importBankCSV(){const file=$('bkImpFile').files[0],res=$('bkImpRes'),subject=$('bkImpSub').value;
+  if(!file){res.innerHTML='<p class="err">اختر ملف CSV أولاً.</p>';return}
+  res.innerHTML='<p class="small">جارٍ قراءة الملف واستيراده...</p>';
+  let rows;try{rows=parseCSV(await file.text())}catch(e){res.innerHTML='<p class="err">تعذّرت قراءة الملف.</p>';return}
+  if(!rows.length){res.innerHTML='<p class="err">الملف فارغ.</p>';return}
+  const H=rows[0].map(h=>h.trim()),isHeader=H.some(h=>['المهارة','السؤال','الإجابة','الشرح'].includes(h));
+  const ix=name=>{const i=H.indexOf(name);return i};
+  const col=isHeader?{skill:ix('المهارة'),text:ix('السؤال'),c:[ix('أ'),ix('ب'),ix('ج'),ix('د')],answer:ix('الإجابة'),explain:ix('الشرح'),img:ix('الصورة'),difficulty:ix('الصعوبة')}
+                     :{skill:0,text:1,c:[2,3,4,5],answer:6,explain:7,img:8,difficulty:9};
+  const data=(isHeader?rows.slice(1):rows).map(r=>({skill:(r[col.skill]||'').trim(),text:(r[col.text]||'').trim(),
+    choices:col.c.map(i=>(r[i]||'').trim()),answer:csvAnswer(r[col.answer]),explain:(r[col.explain]||'').trim(),
+    img:(r[col.img]||'').trim(),difficulty:(r[col.difficulty]||'').trim()})).filter(r=>r.text||r.choices.some(Boolean));
+  if(!data.length){res.innerHTML='<p class="err">لا توجد صفوف أسئلة في الملف.</p>';return}
+  try{const j=await api('bankImport',{subject,rows:data});SF.bank=null;
+    res.innerHTML=`<p><b>استُورد ${ar(j.n||0)} سؤالاً</b> إلى ${esc(subjName(subject))}.</p>${j.errors&&j.errors.length?`<p class="err">صفوف لم تُستورد:</p><ul class="small">${j.errors.map(e=>`<li>${esc(typeof e==='string'?e:JSON.stringify(e))}</li>`).join('')}</ul>`:''}
+    <p><button id="bkImpDone">عرض الأسئلة المستوردة</button></p>`;
+    $('bkImpDone').onclick=()=>{SF.bf.subject=subject;bankTab()}}
+  catch(e){res.innerHTML='<p class="err">'+esc(e.message)+'</p>'}}
+
+/* ---- بناء اختبارات البنك وتحليل بنودها ---- */
+const availCount=(subject,skills)=>(SF.bank?SF.bank.questions:[]).filter(q=>q.subject===subject&&!q.hidden&&(!skills||!skills.length||skills.includes(q.skill))).length;
+async function examsTab(){const B=$('sBody');
+  if(!SF.bank||!SF.exams){B.innerHTML='<p class="loading">جارٍ تحميل اختبارات البنك...</p>';
+    try{const[bank,ex]=await Promise.all([SF.bank?Promise.resolve(SF.bank):api('bankList'),SF.exams?Promise.resolve({exams:SF.exams}):api('examListStaff')]);
+      SF.bank=bank;SF.exams=ex.exams||[]}catch(e){return staffErr(e.message)}}
+  const L=SF.exams;
+  B.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><p class="small" style="margin:0">تُسحب أسئلة الاختبار من البنك عند بدء كل طالب، وتُخلط خيارات كل سؤال. الاختبار المفتوح يظهر للطلاب في صفحة الاختبارات وصفحة المادة.</p>
+    <button class="pri" id="exNew">اختبار جديد</button></div>
+   <div id="exForm"></div>
+   ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>العنوان</th><th>المادة</th><th>الأسئلة</th><th>المهارات</th><th>المدة</th><th>المحاولات</th><th>الحالة</th><th>المتاح في البنك</th><th>أنشأه</th><th></th></tr></thead><tbody>
+    ${L.map(e=>`<tr class="${e.open?'':'off'}"><td>${esc(e.title)}</td><td>${esc(subjName(e.subject))}</td><td>${ar(e.count)}</td>
+     <td style="white-space:normal">${e.skills&&e.skills.length?esc(e.skills.join('، ')):'كل المهارات'}</td><td>${ar(e.minutes)} دقيقة</td><td>${e.attempts?ar(e.attempts):'بلا حد'}</td>
+     <td>${e.open?'<span class="bdg ok">مفتوح</span>':'<span class="bdg">مغلق</span>'}${e.review?'':' <span class="bdg warn">دون مراجعة</span>'}</td><td>${ar(e.available!=null?e.available:availCount(e.subject,e.skills))}</td>
+     <td>${e.mine?'أنا':esc(e.byName||e.by||'زميل')}</td>
+     <td>${(e.mine||isAdmin())?`<button class="sm" data-exe="${esc(e.id)}">تعديل</button> <button class="sm" data-ext="${esc(e.id)}">${e.open?'إغلاق':'فتح'}</button> <button class="sm" data-exd="${esc(e.id)}">حذف</button>`:''}</td></tr>`).join('')}
+    </tbody></table></div>`:'<p>لا توجد اختبارات من البنك بعد. أنشئ أول اختبار منها.</p>'}
+   <div class="card" style="margin-top:18px"><h3>تحليل بنود الاختبار وإتقان المهارات</h3>
+    <div class="sfilter"><label>الاختبار<select id="repExam"><option value="">كل اختبارات البنك</option>${L.map(e=>`<option value="${esc(e.id)}" ${String(SF.repExam||'')===String(e.id)?'selected':''}>${esc(e.title)} (${esc(subjName(e.subject))})</option>`).join('')}</select></label>
+    <div class="row"><button class="pri" id="repGo">عرض التقرير</button><button id="repPrint" ${SF.report?'':'disabled'}>طباعة التقرير</button></div></div>
+    <div id="bankReport" class="report-print">${SF.report?reportHTML(SF.report):'<p class="small">اختر اختباراً واضغط «عرض التقرير» لترى نسبة الصواب لكل سؤال وأكثر خيار خاطئ اختاره الطلاب وإتقان كل مهارة.</p>'}</div></div>`;
+  $('exNew').onclick=()=>{const subs=SF.bank.subjects||[];SF.eedit={id:'',title:'',subject:subs[0]||'',count:20,skills:[],minutes:20,attempts:0,open:false,review:true};examForm()};
+  B.querySelectorAll('[data-exe]').forEach(b=>b.onclick=()=>{const e=L.find(x=>String(x.id)===b.dataset.exe);SF.eedit=Object.assign({},e,{skills:(e.skills||[]).slice()});examForm()});
+  B.querySelectorAll('[data-ext]').forEach(b=>b.onclick=async()=>{const e=L.find(x=>String(x.id)===b.dataset.ext);
+    if(!e.open){const av=e.available!=null?e.available:availCount(e.subject,e.skills);
+      if(e.count>av)return modal(`<h3>لا يمكن فتح الاختبار</h3><p>عدد الأسئلة المطلوب ${ar(e.count)} والمتاح المنشور في البنك ${ar(av)} فقط. أضف أسئلة أو قلّل العدد من «تعديل».</p>`,[['حسناً','pri']])}
+    b.disabled=true;try{await api('examSave',{exam:{id:e.id,title:e.title,subject:e.subject,count:e.count,skills:e.skills||[],minutes:e.minutes,attempts:e.attempts||0,open:!e.open,review:e.review!==false}});
+      SF.exams=null;PUBEX=null;save('alawal-public-exams',null);examsTab()}catch(err){b.disabled=false;modal(`<p class="err">${esc(err.message)}</p>`,[['حسناً','pri']])}});
+  B.querySelectorAll('[data-exd]').forEach(b=>b.onclick=()=>{const e=L.find(x=>String(x.id)===b.dataset.exd);
+    modal(`<h3>حذف «${esc(e.title)}»</h3><p>سيُحذف الاختبار ولن يظهر للطلاب. نتائج من أدّوه محفوظة في نتائج الطلاب، وأسئلة البنك لا تتأثر.</p>`,[['رجوع'],['حذف','pri',async()=>{try{await api('examDelete',{id:e.id});SF.exams=null;SF.eedit=null;PUBEX=null;save('alawal-public-exams',null);examsTab()}catch(err){modal(`<p class="err">${esc(err.message)}</p>`,[['حسناً','pri']])}}]])});
+  $('repGo').onclick=async()=>{const id=$('repExam').value;SF.repExam=id;$('bankReport').innerHTML='<p class="loading">جارٍ إعداد التقرير...</p>';
+    try{SF.report=await api('bankReport',id?{examId:id}:{});SF.reportTitle=id?(L.find(e=>String(e.id)===id)||{}).title:'كل اختبارات البنك';
+      $('bankReport').innerHTML=reportHTML(SF.report);$('repPrint').disabled=false}
+    catch(e){$('bankReport').innerHTML='<p class="err">'+esc(e.message)+'</p>'}};
+  $('repPrint').onclick=()=>{document.body.classList.add('printrep');const done=()=>{document.body.classList.remove('printrep');removeEventListener('afterprint',done)};
+    addEventListener('afterprint',done);window.print();setTimeout(done,1000)};
+  if(SF.eedit)examForm()}
+
+function reportHTML(r){const qs=r.questions||[],sk=r.skills||[],ex=r.exams||[];
+  const mw=v=>v==null||v===''?'—':(typeof v==='number'?LET[v]||ar(v):esc(v));
+  return `<h3>تقرير تحليل البنود${SF.reportTitle?'، '+esc(SF.reportTitle):''}</h3><p class="small">${dstr(Date.now())}</p>
+   ${ex.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الاختبار</th><th>المادة</th><th>المحاولات</th><th>متوسط النسبة</th></tr></thead><tbody>
+    ${ex.map(e=>`<tr><td>${esc(e.title)}</td><td>${esc(subjName(e.subject))}</td><td>${ar(e.attempts)}</td><td>${e.avgPct==null?'—':ar(Math.round(e.avgPct))+'٪'}</td></tr>`).join('')}</tbody></table></div>`:''}
+   <h4>إتقان المهارات</h4>${sk.length?`<div class="bars">${sk.map(s=>bar(esc(s.skill||'بدون مهارة'),s.correct||0,s.n||0)).join('')}</div>`:'<p class="small">لا توجد إجابات مسجلة بعد.</p>'}
+   <h4>تحليل الأسئلة</h4>${qs.length?`<div class="tscroll"><table class="stbl reptbl"><thead><tr><th>السؤال</th><th>المهارة</th><th>عدد الإجابات</th><th>نسبة الصواب</th><th>أكثر خيار خاطئ</th></tr></thead><tbody>
+    ${qs.map(q=>{const p=q.pct==null?(q.n?Math.round((q.correct||0)/q.n*100):0):Math.round(q.pct);
+      return `<tr><td style="white-space:normal;min-width:220px">${md(q.text)}</td><td>${esc(q.skill||'')}</td><td>${ar(q.n||0)}</td>
+      <td><span class="bdg ${p>=80?'ok':p>=60?'warn':'bad'}">${ar(p)}٪</span></td><td>${mw(q.mostWrong)}</td></tr>`}).join('')}
+    </tbody></table></div><p class="small">السؤال ذو نسبة الصواب المنخفضة يحتاج مراجعة: قد يكون صعباً أو صياغته ملتبسة أو شرحه ناقصاً في البنك.</p>`:'<p class="small">لا توجد إجابات مسجلة على أسئلة هذا الاختبار بعد.</p>'}`}
+
+function examForm(){const v=SF.eedit,box=$('exForm');if(!box)return;const subs=SF.bank.subjects||[];
+  const skillsHTML=()=>{const sk=bankSkills(v.subject),all=!v.skills.length;
+    return `<label><input type="checkbox" id="exAll" ${all?'checked':''}> كل المهارات</label>`+
+      sk.map(s=>`<label><input type="checkbox" class="exSkill" value="${esc(s)}" ${v.skills.includes(s)?'checked':''} ${all?'disabled':''}> ${esc(s)} <small class="small">(${ar(availCount(v.subject,[s]))})</small></label>`).join('')};
+  box.innerHTML=`<form class="card ufm" id="exF" novalidate><h3>${v.id?'تعديل الاختبار':'اختبار جديد من بنك الأسئلة'}</h3>
+   <div class="form">
+    <label>عنوان الاختبار<input id="exTitle" value="${esc(v.title)}" placeholder="مثال: اختبار النسبة والتناسب"></label>
+    <label>المادة<select id="exSub">${subs.map(s=>`<option value="${esc(s)}" ${s===v.subject?'selected':''}>${esc(subjName(s))}</option>`).join('')}</select></label>
+    <label>عدد الأسئلة<input id="exCount" type="number" min="1" dir="ltr" value="${esc(v.count)}"></label>
+    <label>المدة (دقيقة)<input id="exMin" type="number" min="1" dir="ltr" value="${esc(v.minutes)}"></label>
+    <label>المحاولات المسموحة لكل طالب (٠ = بلا حد)<input id="exAtt" type="number" min="0" dir="ltr" value="${esc(v.attempts||0)}"></label>
+   </div>
+   <fieldset class="utr" id="exSkills"><legend>المهارات التي تُسحب منها الأسئلة</legend>${skillsHTML()}</fieldset>
+   <p class="small" id="exAvail"></p>
+   <label class="uact"><input type="checkbox" id="exOpen" ${v.open?'checked':''}> الاختبار مفتوح للطلاب</label>
+   <label class="uact"><input type="checkbox" id="exReview" ${v.review!==false?'checked':''}> إظهار مراجعة الإجابات والشرح بعد التسليم</label>
+   <p class="small err" id="exErr" role="alert"></p>
+   <div class="row"><button type="button" id="exCancel">إلغاء</button><button class="pri" type="submit" id="exSave">حفظ الاختبار</button></div></form>`;
+  const chosen=()=>$('exAll').checked?[]:[...box.querySelectorAll('.exSkill:checked')].map(i=>i.value);
+  const upd=()=>{const av=availCount($('exSub').value,chosen()),n=+toEn($('exCount').value)||0;
+    $('exAvail').innerHTML=`الأسئلة المنشورة المتاحة لهذا الاختيار: <b>${ar(av)}</b>${n>av?` <span class="err">أقل من العدد المطلوب (${ar(n)})، فلا يمكن فتح الاختبار حتى تضيف أسئلة أو تقلّل العدد.</span>`:''}`};
+  const bindSkills=()=>{const all=$('exAll');all.onchange=()=>{box.querySelectorAll('.exSkill').forEach(i=>{i.disabled=all.checked;if(all.checked)i.checked=false});upd()};
+    box.querySelectorAll('.exSkill').forEach(i=>i.onchange=upd);upd()};
+  $('exSub').onchange=e=>{v.subject=e.target.value;v.skills=[];$('exSkills').innerHTML='<legend>المهارات التي تُسحب منها الأسئلة</legend>'+skillsHTML();bindSkills()};
+  $('exCount').oninput=upd;bindSkills();
+  $('exCancel').onclick=()=>{SF.eedit=null;box.innerHTML=''};
+  $('exF').onsubmit=async e=>{e.preventDefault();const b=$('exSave'),er=$('exErr');
+    const exam={title:$('exTitle').value.trim(),subject:$('exSub').value,count:+toEn($('exCount').value)||0,skills:chosen(),
+      minutes:+toEn($('exMin').value)||0,attempts:+toEn($('exAtt').value)||0,open:$('exOpen').checked,review:$('exReview').checked};
+    if(v.id)exam.id=v.id;
+    if(!exam.title){er.textContent='اكتب عنوان الاختبار.';return}
+    if(exam.count<1){er.textContent='عدد الأسئلة واحد على الأقل.';return}
+    if(exam.minutes<1){er.textContent='اكتب مدة الاختبار بالدقائق.';return}
+    if(!exam.skills.length&&!$('exAll').checked){er.textContent='اختر مهارة واحدة على الأقل أو «كل المهارات».';return}
+    const av=availCount(exam.subject,exam.skills);
+    if(exam.open&&exam.count>av){er.textContent=`لا يمكن فتح الاختبار: المطلوب ${ar(exam.count)} سؤالاً والمتاح المنشور ${ar(av)} فقط.`;return}
+    b.disabled=true;b.textContent='جارٍ الحفظ...';er.textContent='';
+    try{await api('examSave',{exam});SF.eedit=null;SF.exams=null;PUBEX=null;save('alawal-public-exams',null);await examsTab()}
+    catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ الاختبار'}};
+  box.scrollIntoView({block:'nearest'});$('exTitle').focus()}
+
+/* ---- ملخص النشاط أعلى نتائج الطلاب، وزر النسخة الاحتياطية للمشرف ---- */
+async function dashSummary(){const box=$('dashBox');if(!box)return;
+  const bk=$('dashBackup');if(bk&&!bk.onclick)bk.onclick=async()=>{bk.disabled=true;bk.textContent='جارٍ تجهيز النسخة...';
+    try{const j=await api('exportData');const blob=new Blob([JSON.stringify(j,null,2)],{type:'application/json;charset=utf-8'});
+      const a=document.createElement('a'),dt=new Date();a.href=URL.createObjectURL(blob);
+      a.download=`نسخة احتياطية منصة الأول ${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}.json`;
+      document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+    catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}
+    bk.disabled=false;bk.textContent='نسخة احتياطية (JSON)'};
+  let d=SF.dashData;
+  if(!d||Date.now()-(SF.dashAt||0)>5*60000){try{d=await api('dashboard');SF.dashData=d;SF.dashAt=Date.now()}catch(e){box.innerHTML='';return}}
+  if(!$('dashBox'))return;
+  const card=(n,l)=>`<div class="stat"><b>${ar(n??0)}</b><span>${l}</span></div>`;
+  $('dashBox').innerHTML=`<h3 class="bankh">نشاط المنصة</h3><div class="stats">${card(d.students7,'طالب نشط في آخر ٧ أيام')}${card(d.students30,'طالب نشط في آخر ٣٠ يوماً')}
+   ${card(d.results7,'نتيجة في آخر ٧ أيام')}${card(d.results30,'نتيجة في آخر ٣٠ يوماً')}
+   ${card(d.started,'اختبار بُدئ')}${card(d.finished,'اختبار اكتمل')}</div>
+   ${(d.byTrack||[]).length?`<div class="tscroll" style="margin-bottom:14px"><table class="stbl"><thead><tr><th>المادة</th><th>النتائج</th><th>الطلاب</th><th>متوسط النسبة</th></tr></thead><tbody>
+    ${d.byTrack.map(t=>`<tr><td>${esc(t.track)}</td><td>${ar(t.results)}</td><td>${ar(t.students)}</td><td>${t.avgPct==null?'—':ar(Math.round(t.avgPct))+'٪'}</td></tr>`).join('')}</tbody></table></div>`:''}`}
+
+/* ---- تكبير خط الأسئلة وتصغيره داخل الاختبار، ويُحفظ اختيار الطالب ---- */
+let qFont=+load('alawal-qfs',20)||20;
+function applyQFont(){qFont=Math.min(28,Math.max(16,qFont));document.documentElement.style.setProperty('--qfs',qFont+'px');save('alawal-qfs',qFont)}
+const fontBtns=()=>`<span class="fbtns" role="group" aria-label="حجم خط الأسئلة"><button type="button" id="fMinus" aria-label="تصغير الخط">A-</button><button type="button" id="fPlus" aria-label="تكبير الخط">A+</button></span>`;
+function bindFontBtns(){const a=$('fMinus'),b=$('fPlus');if(a)a.onclick=()=>{qFont-=2;applyQFont()};if(b)b.onclick=()=>{qFont+=2;applyQFont()}}
+
 /* ================= التوجيه ================= */
-const VIEWS={staff:staffView,lessons:lessonsView,login:loginView,logout:logoutView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView};
+const VIEWS={staff:staffView,lessons:lessonsView,login:loginView,logout:logoutView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 function route(){let h=location.hash.slice(1)||'home';
   if(h==='staff'){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}else if(studentOK()&&h==='login')h='home';
   if(h==='exam'&&!X)h='home';if(h==='result'&&!lastResult&&!DB.attempts.length)h='home';
   const sec=TOOLSEC.includes(h)?h:null;if(sec)h='tools';
-  let arg=null;const gm=h.match(/^(g|t|l)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h={g:'group',t:'track',l:'lessons'}[gm[1]]}
+  let arg=null;const gm=h.match(/^(g|t|l|bank)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h={g:'group',t:'track',l:'lessons',bank:'bank'}[gm[1]]}
   if(!VIEWS[h])h='home';
-  document.body.classList.toggle('inexam',h==='exam');document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
+  document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
   $('nav').hidden=h==='login'||h==='staff';$('xbar').hidden=h!=='exam';
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'?'tests':h)));
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'||h==='bank'?'tests':h)));
   const fab=$('fab');if(fab)fab.href=waContact(h==='track'?arg:null);
   clearInterval(tick);VIEWS[h](arg);
   if(sec)requestAnimationFrame(()=>$(sec+'-s')?.scrollIntoView());else if(h!=='exam')scrollTo(0,0)}
@@ -430,33 +777,45 @@ addEventListener('hashchange',route);
 const go=h=>{if(location.hash==='#'+h)route();else location.hash=h};
 
 /* ================= صفحة الدخول ================= */
-function loginView(){$('view').innerHTML=`<section class="login">
- <div class="lbox">
-  <div class="llogos"><img src="img/logo-tahsili.svg" alt="شعار الأول في التحصيلي" width="84" height="84"><img src="img/logo.png" alt="شعار الأول في القدرات" width="84" height="84"></div>
-  <h1>منصة الأول للقدرات والتحصيلي</h1>
-  <p class="lsub">اختبارات محاكية للتحصيلي (الأحياء والرياضيات والكيمياء والفيزياء) والقدرات (الكمي واللفظي)</p>
-  <form id="lForm" novalidate><h2>تسجيل دخول الطالب</h2>${stuFields('l',DB.student)}<button class="pri lgo" type="submit">دخول إلى المنصة</button></form>
-  ${teamBox(false)}${contactBox()}
-  <p class="small slink"><a href="#staff">دخول المشرفين والمدربين</a></p>
- </div></section>`;
-  $('lForm').onsubmit=e=>{e.preventDefault();if(readStudent('l'))go('home')};$('lName').focus()}
+function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('bank:')).length,totalQ=TESTS.filter(t=>!String(t.id).startsWith('bank:')).reduce((a,t)=>a+(t.n||0),0);
+  $('view').innerHTML=`<section class="hero landing"><div class="wrap">
+   <div>
+    <span class="chip">منصة مجانية للتدريب والمحاكاة</span>
+    <h1>منصة الأول للقدرات والتحصيلي</h1>
+    <p class="lead">اختبارات محاكية بوقت حقيقي وشاشة تحاكي الاختبار المحوسب، مع شرح لكل سؤال وتقرير بنقاط قوتك وضعفك بعد كل اختبار.</p>
+    <div class="landing-stats"><div><b>${ar(totalTests)}</b><span>اختباراً محاكياً</span></div><div><b>${ar(totalQ)}</b><span>سؤالاً بالشرح</span></div><div><b>${ar(6)}</b><span>مواد: كمي ولفظي ورياضيات وأحياء وكيمياء وفيزياء</span></div></div>
+    <div class="grps">${GL.map(g=>grpCard(g).replace('href="#g-'+g+'"','href="#startForm"')).join('')}</div>
+    <ul class="landing-points"><li>تصحيح فوري من الخادم ومراجعة إجابات بالشرح</li><li>سجل وتحليل أداء حسب المهارة والوحدة</li><li>شروحات فيديو وأدوات: قوانين ومسودة ومراجعة ليلة الاختبار</li></ul>
+   </div>
+   <figure class="mascot"><img class="m" src="img/mascot.svg" alt="فطين، تميمة منصة الأول"><figcaption class="name">فطين</figcaption></figure>
+  </div></section>
+  <section class="band"><div class="wrap landing-grid">
+   <div class="card" id="startForm"><h2>ابدأ الآن</h2><p class="small">سجّل اسمك ورقم جوالك مرة واحدة. تُحفظ بياناتك ونتائجك لدى إدارة منصة الأول لغرض واحد: متابعة مستواك وإرسال تقريرك لمدرب المادة، ولا تُشارك مع جهات خارجية. للاستفسار أو طلب حذف بياناتك تواصل مع <a href="${waContact()}" target="_blank" rel="noopener">مشرف المنصة عبر واتساب</a>.</p>
+   <form id="lForm" novalidate><h3>تسجيل دخول الطالب</h3>${stuFields('l',DB.student)}<button class="pri lgo" type="submit">دخول إلى المنصة</button></form></div>
+   <div>${teamBox(false)}${contactBox()}
+   <details class="faq"><summary>هل المنصة مجانية؟</summary><p>نعم، الاختبارات والشروحات والأدوات متاحة للطلاب دون مقابل.</p></details>
+   <details class="faq"><summary>كيف أعرف نقاط ضعفي؟</summary><p>بعد كل اختبار يظهر تقرير بالمهارات والوحدات التي تحتاج مراجعة، ويتراكم في «سجلي وتحليلي».</p></details>
+   <details class="faq"><summary>هل أستطيع التدرب من الجوال؟</summary><p>نعم، المنصة مصممة للجوال والكمبيوتر، وإجاباتك محفوظة على جهازك إذا انقطع الاتصال.</p></details>
+   <p class="small slink"><a href="#staff">دخول المشرفين والمدربين</a></p></div>
+  </div></section>`;
+  $('lForm').onsubmit=e=>{e.preventDefault();if(readStudent('l'))go('home')}}
 function logoutView(){modal(`<h3>تسجيل الخروج</h3><p>سيُحذف اسم الطالب ونتائجه من هذا الجهاز ليتمكن طالب آخر من الدخول. نتائجه المرسلة محفوظة لدى إدارة المنصة.</p>`,[['رجوع','',()=>history.back()],['تسجيل الخروج','pri',()=>{toSheet('تسجيل خروج');DB={student:{name:'',cls:'',phone:''},attempts:[]};saveDB();X=null;saveX();lastResult=null;recTr=null;go('login')}]]);if(!$('view').innerHTML.trim()||document.body.classList.contains('inlogin'))home()}
 
 /* ================= الرئيسية ================= */
 const SEC={
  tahsili:{h:'اختبارات التحصيلي المحاكية، الأحياء',d:L=>`${nTests(L.length)} محاكياً، ${ar(30)} سؤالاً لكل اختبار في ${ar(30)} دقيقة، مأخوذة من كتاب «الأول في التحصيلي، الأحياء»: الاختبارات المحاكية العشرة، وخمسة اختبارات من بنك أسئلة الكتاب. المادة العلمية: ${CFG.bioAuthor}.`},
  tmath:{h:'اختبارات التحصيلي المحاكية، الرياضيات',d:L=>`${nTests(L.length)} محاكياً، ${ar(30)} سؤالاً لكل اختبار في ${ar(40)} دقيقة، وهي الاختبارات المحاكية في كتاب «الأول في التحصيلي، الرياضيات»، وتغطي الصفوف الثلاثة للمرحلة الثانوية. إعداد المادة العلمية والاختبارات: ${CFG.author}.`},
- tchem:{h:'اختبارات التحصيلي، الكيمياء',d:L=>`${nTests(L.length)} على أبواب مذكرة التحصيلي في الكيمياء، من مقدمة علم الكيمياء إلى المركبات العضوية الحيوية، وفيها ${ar(L.reduce((a,[t])=>a+t.questions.length,0))} سؤالاً. لكل سؤال دقيقة واحدة. المادة العلمية: ${CFG.chemAuthor}.`},
+ tchem:{h:'اختبارات التحصيلي، الكيمياء',d:L=>`${nTests(L.length)} على أبواب مذكرة التحصيلي في الكيمياء، من مقدمة علم الكيمياء إلى المركبات العضوية الحيوية، وفيها ${ar(L.reduce((a,[t])=>a+(t.n||0),0))} سؤالاً. لكل سؤال دقيقة واحدة. المادة العلمية: ${CFG.chemAuthor}.`},
  qudrat:{h:'اختبارات القدرات، القسم الكمي',d:L=>`${nTests(L.length)} محاكية من بنوك أسئلة سلسلة الأول، مع لوحة القوانين الهندسية طوال الاختبار. إعداد المادة العلمية والاختبارات: ${CFG.author}.`},
  tphys:{h:'اختبارات التحصيلي، الفيزياء',d:L=>`${nTests(L.length)}، في كل اختبار ${ar(25)} سؤالاً و${ar(25)} دقيقة، من كتب الفيزياء الثلاثة في المرحلة الثانوية: الحركة والقوى والطاقة، والحرارة والموجات والضوء، والكهرباء والمغناطيسية والفيزياء الحديثة. ${coachOf('tphys')?'مدرب المادة: '+coachOf('tphys')+'.':''} خذ تسارع الجاذبية <span dir="ltr">g = ${ar(10)} m/s²</span> ما لم يذكر السؤال غير ذلك.`},
- qverbal:{h:'اختبارات القدرات، القسم اللفظي',d:L=>`${nTests(L.length)} في استيعاب المقروء والتناظر اللفظي والخطأ السياقي وإكمال الجمل والمفردة الشاذة، وفيها ${ar(L.reduce((a,[t])=>a+t.questions.length,0))} سؤالاً. المادة العلمية: ${CFG.verbalAuthor}.`}};
+ qverbal:{h:'اختبارات القدرات، القسم اللفظي',d:L=>`${nTests(L.length)} في استيعاب المقروء والتناظر اللفظي والخطأ السياقي وإكمال الجمل والمفردة الشاذة، وفيها ${ar(L.reduce((a,[t])=>a+(t.n||0),0))} سؤالاً. المادة العلمية: ${CFG.verbalAuthor}.`}};
 function trackSection(tr,alt,top=''){const L=inTrack(tr),T=TRK[tr];if(!L.length)return '';
   return `<section class="band ${alt?'alt':''}" id="sec-${tr}" style="padding-top:clamp(28px,4vw,48px)"><div class="wrap">${top}
  <div class="trhead"><img src="${T.logo}" alt="" width="64" height="64"><div><h2>${SEC[tr].h}</h2>
  <p class="small">${SEC[tr].d(L)}</p></div></div>
  <div class="grid">${L.map(([t,i])=>testCard(t,i)).join('')}</div>
 </div></section>`}
-const qCount=tr=>inTrack(tr).reduce((a,[t])=>a+t.questions.length,0);
+const qCount=tr=>inTrack(tr).reduce((a,[t])=>a+(t.n||0),0);
 function grpCard(g){const G=GROUPS[g];
   return `<a class="grp" href="#g-${g}"><img src="${G.logo}" alt="" width="72" height="72"><span><b>قسم ${G.name}</b><small>${G.desc}</small><em>${G.tracks.map(tr=>TRK[tr].subj).join('، ')}</em></span><i aria-hidden="true">‹</i></a>`}
 function brCard(tr){const T=TRK[tr],L=inTrack(tr),done=L.filter(([t])=>DB.attempts.some(a=>a.tid===t.id)).length;
@@ -474,8 +833,9 @@ function home(){const s=stats(),nm=DB.student.name;
     <a class="btn" href="#record" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">سجل نتائجي</a>
    </div>
    ${teamBox(true)}
-   <div class="row" style="margin-top:12px"><a class="btn wa" href="${waContact()}" target="_blank" rel="noopener">تواصل مع مشرف المنصة عبر واتساب</a><a class="btn" href="tel:+${CFG.whatsapp}" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">اتصال: <span dir="ltr">${ar(phoneTxt)}</span></a></div>
+   <div class="row" style="margin-top:12px"><a class="btn wa" href="${waContact()}" target="_blank" rel="noopener">تواصل مع مشرف المنصة عبر واتساب</a><a class="btn" href="tel:+${CFG.whatsapp}" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">اتصال هاتفي</a></div>
   </div>
+  <figure class="mascot"><img class="m" src="img/mascot.svg" alt="فطين، تميمة منصة الأول"><figcaption class="name">فطين</figcaption></figure>
  </div>
 </section>
 <section class="band"><div class="wrap">
@@ -496,10 +856,10 @@ function groupView(g){const G=GROUPS[g];
 </div></section>`}
 function trackView(tr){const G=GROUPS[grpOf(tr)];
   $('view').innerHTML=`${trackSection(tr,false,crumbs(['قسم '+G.name,'#g-'+grpOf(tr)],[TRK[tr].subj]))}
- <section class="band alt"><div class="wrap">${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}<p><a class="btn" href="#l-${tr}">شروحات ${TRK[tr].subj} بالفيديو</a></p>${contactBox(tr)}</div></section>`;
-  bindTestCards()}
+ <section class="band alt"><div class="wrap"><div data-bank-cards="${tr}"></div><h3 class="bankh">تدريب بنك الأسئلة</h3><div class="grid">${practiceCard(tr)}</div>${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}<p><a class="btn" href="#l-${tr}">شروحات ${TRK[tr].subj} بالفيديو</a></p>${contactBox(tr)}</div></section>`;
+  bindTestCards();fillBankCards()}
 function confetti(){let s='',c=['#f2b705','#ffffff','#8fb0ff','#f7d774'];for(let i=0;i<46;i++){const x=(i*263)%1200,y=(i*137)%500,r=(i%3)+2;s+=i%2?`<circle cx="${x}" cy="${y}" r="${r}" fill="${c[i%4]}" opacity=".55"/>`:`<rect x="${x}" y="${y}" width="${r*2.4}" height="${r}" fill="${c[i%4]}" opacity=".5" transform="rotate(${i*23} ${x} ${y})"/>`}return s}
-function testCard(t,i){const b=bestOf(t.id),n=t.questions.length,k=inTrack(trOf(t)).findIndex(([x])=>x===t);
+function testCard(t,i){const b=bestOf(t.id),n=t.n||0,k=inTrack(trOf(t)).findIndex(([x])=>x===t);
   return `<div class="tcard ${trOf(t)}"><span class="num">${ar(k+1)}</span><span class="trb">${TRK[trOf(t)].short}</span><h3>${testName(i)}</h3><span class="meta">${esc(t.bank)} · ${ar(n)} سؤالاً · ${ar(t.minutes)} دقيقة</span>
   <span class="best ${b==null?'b-new':pctCls(b)}">${b==null?'جديد':'أفضل نتيجة '+ar(b)+'٪'}</span>
   <button class="${b==null?'pri':''}" data-t="${i}">${b==null?'ابدأ الاختبار':'أعد الاختبار'}</button></div>`}
@@ -507,35 +867,48 @@ function bindTestCards(){document.querySelectorAll('[data-t]').forEach(b=>b.oncl
 
 /* ================= صفحة الاختبارات ================= */
 function tests(){$('view').innerHTML=`${X?`<section class="band"><div class="wrap"><div class="resume"><p>لديك ${esc(fullName(TESTS.find(t=>t.id===X.tid)||{title:'اختبار'}))} لم يكتمل بعد.</p><button class="gold" id="tResume">أكمل الاختبار</button></div></div></section>`:''}
- ${GL.map((g,k)=>`<section class="band ${k%2?'alt':''}"><div class="wrap"><div class="trhead"><img src="${GROUPS[g].logo}" alt="" width="64" height="64"><div><h2>${GROUPS[g].desc}</h2></div></div><div class="brs">${GROUPS[g].tracks.map(brCard).join('')}</div></div></section>`).join('')}`;
-  $('tResume')&&($('tResume').onclick=()=>go('exam'))}
+ ${GL.map((g,k)=>`<section class="band ${k%2?'alt':''}"><div class="wrap"><div class="trhead"><img src="${GROUPS[g].logo}" alt="" width="64" height="64"><div><h2>${GROUPS[g].desc}</h2></div></div><div class="brs">${GROUPS[g].tracks.map(brCard).join('')}</div></div></section>`).join('')}
+ <section class="band alt"><div class="wrap"><div data-bank-cards=""></div><h3 class="bankh">تدريب بنك الأسئلة</h3><p class="small">تدريب سؤالاً بسؤال مع تصحيح وشرح فوري، من بنك أسئلة كل مادة.</p><div class="grid">${TRL.map(practiceCard).join('')}</div></div></section>`;
+  $('tResume')&&($('tResume').onclick=()=>go('exam'));fillBankCards()}
 
 /* ================= الاختبار ================= */
+let guardOn=false;
+function examGuard(on){if(on===guardOn)return;guardOn=on;const block=e=>e.preventDefault();
+  const keys=e=>{const k=String(e.key||'').toLowerCase();if(k==='f12'||((e.ctrlKey||e.metaKey)&&e.shiftKey&&['i','j','c'].includes(k))||((e.ctrlKey||e.metaKey)&&k==='u')){e.preventDefault();e.stopPropagation()}};
+  const before=e=>{if(X){e.preventDefault();e.returnValue=''}};
+  if(on){['contextmenu','copy','cut','selectstart'].forEach(ev=>document.addEventListener(ev,block,true));document.addEventListener('keydown',keys,true);addEventListener('beforeunload',before);examGuard._h={block,keys,before}}
+  else if(examGuard._h){['contextmenu','copy','cut','selectstart'].forEach(ev=>document.removeEventListener(ev,examGuard._h.block,true));document.removeEventListener('keydown',examGuard._h.keys,true);removeEventListener('beforeunload',examGuard._h.before);examGuard._h=null}}
 let tick=null;
-function startTest(i){const t=TESTS[i];if(!t)return;
+async function startTest(i){const t=TESTS[i];if(!t)return;try{await loadTest(t)}catch(e){return modal('<h3>تعذّر تحميل الاختبار</h3><p>'+esc(e.message)+'</p>',[['رجوع']])}
   if(!studentOK())return askStudent(()=>startTest(i));
-  const begin=()=>{toSheet('بدء اختبار',{track:TRK[trOf(t)].name,test:t.title});X={tid:t.id,cur:0,ans:{},flag:{},endAt:Date.now()+t.minutes*60000,screen:'exam',filter:'all'};saveX();go('exam')};
+  const begin=()=>{toSheet('بدء اختبار',{track:TRK[trOf(t)].name,test:t.title});
+    const seed=uid(),rand=seedRand(seed),qOrder=perm(t.questions.length,rand),
+      optMap=t.questions.map(q=>q.compare?[0,1,2,3]:perm((q.choices||[]).length,rand));
+    X={tid:t.id,cur:0,ans:{},flag:{},endAt:Date.now()+t.minutes*60000,screen:'exam',filter:'all',seed,qOrder,optMap};saveX();go('exam')};
   if(X&&X.tid!==t.id)return modal(`<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت ${esc(fullName(t))} فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>`,[['رجوع'],['ابدأ الاختبار الجديد','pri',begin]]);
   if(X)return go('exam');
   const bio=byUnit(trOf(t));
-  modal(`<h3>${esc(fullName(t))}</h3><p>${ar(t.questions.length)} سؤالاً في ${ar(t.minutes)} دقيقة. يمكنك التنقل بين الأسئلة وتمييز ما تريد مراجعته، وينتهي الاختبار تلقائياً عند انتهاء الوقت.</p><p class="small">${trOf(t)==='qverbal'?'أسئلة من القسم اللفظي في اختبار القدرات العامة، لكل سؤال أربعة خيارات، وأسئلة استيعاب المقروء يظهر نصها فوق السؤال.':bio?`اختبار محاكٍ لقسم ${TRK[trOf(t)].subj} في الاختبار التحصيلي، من نوع الاختيار من متعدد بأربعة خيارات.${trOf(t)==='tphys'?` خذ <span dir="ltr">g = ${ar(10)} m/s²</span> ما لم يذكر السؤال غير ذلك.`:''}`:'لوحة القوانين الهندسية ظاهرة بجانب الأسئلة طوال الاختبار.'}</p>`,[['رجوع'],['ابدأ الآن','pri',begin]])}
-const curT=()=>TESTS.find(t=>t.id===X.tid);
+  modal(`<h3>${esc(fullName(t))}</h3><p>${ar(t.n||0)} سؤالاً في ${ar(t.minutes)} دقيقة. يمكنك التنقل بين الأسئلة وتمييز ما تريد مراجعته، وينتهي الاختبار تلقائياً عند انتهاء الوقت.</p><p class="small">${trOf(t)==='qverbal'?'أسئلة من القسم اللفظي في اختبار القدرات العامة، لكل سؤال أربعة خيارات، وأسئلة استيعاب المقروء يظهر نصها فوق السؤال.':bio?`اختبار محاكٍ لقسم ${TRK[trOf(t)].subj} في الاختبار التحصيلي، من نوع الاختيار من متعدد بأربعة خيارات.${trOf(t)==='tphys'?` خذ <span dir="ltr">g = ${ar(10)} m/s²</span> ما لم يذكر السؤال غير ذلك.`:''}`:'لوحة القوانين الهندسية ظاهرة بجانب الأسئلة طوال الاختبار.'}</p>`,[['رجوع'],['ابدأ الآن','pri',begin]])}
+const curT=()=>{let t=TESTS.find(t=>t.id===X.tid);if(!t&&X.bank){restoreBankX();t=TESTS.find(t=>t.id===X.tid)}return t};
 const left=()=>(X.endAt-Date.now())/1000;
 const status=i=>X.flag[i]?'f':X.ans[i]!=null?'a':'u';
 function clock(){const l=left(),f=fmt(l);$('xTime').textContent=f;$('xClock').classList.toggle('low',l<300);const p=$('pTime');if(p){p.textContent=f;$('pT').classList.toggle('low',l<300)}}
 function startTick(){clearInterval(tick);tick=setInterval(()=>{if(!X)return clearInterval(tick);if(left()<=0)return finish(true);clock()},1000)}
 function examView(){const t=curT();if(!t){X=null;saveX();return go('home')}
+  examGuard(true);
+  if(!t.questions){$('view').innerHTML='<p class="loading">جارٍ تحميل الاختبار...</p>';loadTest(t).then(()=>{if(location.hash==='#exam')examView()}).catch(e=>{$('view').innerHTML='<section class="band"><div class="wrap"><div class="card"><p class="err">'+esc(e.message)+'</p><button onclick="location.reload()">إعادة المحاولة</button></div></div></section>'});return}
   if(left()<=0)return finish(true);
   $('xTitle').textContent=fullName(t);clock();startTick();
   if(X.screen==='review')return reviewView(t);
-  const N=t.questions.length,q=t.questions[X.cur],cs=choicesOf(q),wide=innerWidth>=1200;
+  const N=t.questions.length,origQi=X.qOrder?X.qOrder[X.cur]:X.cur,q=t.questions[origQi],
+    cs=q.compare?COMPARE:(X.optMap&&X.optMap[origQi]?X.optMap[origQi].map(o=>q.choices[o]):q.choices),wide=innerWidth>=1200;
   const nav=`<div class="nv"><div class="timer" id="pT"><small>الوقت المتبقي</small><b id="pTime">${fmt(left())}</b></div>
    <div class="legend"><span><i class="a-c"></i>تمت الإجابة</span><span><i class="u-c"></i>لم تتم الإجابة</span><span><i class="f-c"></i>مميز للمراجعة</span></div>
    <div class="qg">${t.questions.map((_,i)=>`<button data-q="${i}" class="${status(i)}-c ${i===X.cur?'cur':''}" aria-label="${'السؤال '+ar(i+1)}">${ar(i+1)}</button>`).join('')}</div>
    <div class="acts"><button class="g" id="bRev">المراجعة</button><button class="r" id="bEnd">إنهاء الاختبار</button><button class="w" id="bPad">المسودة</button></div></div>`;
   const bio=byUnit(trOf(t));
   $('view').innerHTML=`<div class="exam ${bio?'bio':''}"><section class="qa">
-   <div class="qhead"><span>${'السؤال '+ar(X.cur+1)+' من '+ar(N)}</span><span class="tag">${q.compare?'مقارنة · ':''}${esc(q.type)}</span></div>
+   <div class="qhead"><span>${'السؤال '+ar(X.cur+1)+' من '+ar(N)}</span><span class="tag">${q.compare?'مقارنة · ':''}${esc(q.type)}</span>${fontBtns()}</div>
    ${X.flag[X.cur]?'<p class="fl">مميز للمراجعة</p>':''}
    ${qText(q)}
    <fieldset class="ch" role="radiogroup" aria-label="الخيارات">${cs.map((c,i)=>`<label class="${X.ans[X.cur]===i?'on':''}"><input type="radio" name="c" id="c${i}" value="${i}" ${X.ans[X.cur]===i?'checked':''}><span class="l">${LET[i]}</span><span>${md(c)}</span></label>`).join('')}</fieldset>
@@ -547,6 +920,7 @@ function examView(){const t=curT();if(!t){X=null;saveX();return go('home')}
   $('bPrev').onclick=()=>{X.cur--;saveX();examView();scrollTo(0,0)};
   $('bNext').onclick=()=>{X.cur<N-1?X.cur++:X.screen='review';saveX();examView();scrollTo(0,0)};
   $('bFlag').onclick=()=>{X.flag[X.cur]?delete X.flag[X.cur]:X.flag[X.cur]=1;saveX();examView()};
+  bindFontBtns();
   $('bRev').onclick=()=>{X.screen='review';saveX();examView();scrollTo(0,0)};
   $('bEnd').onclick=confirmEnd;$('bPad').onclick=()=>padModal();
   bindZoom()}
@@ -557,7 +931,7 @@ function reviewView(t){const N=t.questions.length,all=[...Array(N).keys()];
    <div class="row" style="justify-content:space-between"><h2>شاشة المراجعة</h2><span class="clock" style="background:var(--navy);color:#fff;display:flex"><small>الوقت المتبقي</small><b id="pTime">${fmt(left())}</b></span></div>
    <p class="small">اضغط على أي سؤال للانتقال إليه. بعد إنهاء الاختبار لا يمكن تعديل الإجابات.</p>
    <div class="tabs">${[['all','الكل'],['a','تمت الإجابة'],['u','لم تتم الإجابة'],['f','المميزة']].map(([k,l])=>`<button data-f="${k}" class="${X.filter===k?'on':''}">${l} (${ar(cnt[k])})</button>`).join('')}</div>
-   <div class="scroll"><table class="rv"><tr><th>السؤال</th><th>المجال</th><th>الحالة</th></tr>${ids.map(i=>`<tr class="go" data-i="${i}" tabindex="0"><td>${'السؤال '+ar(i+1)}</td><td>${esc(t.questions[i].type)}</td><td><span class="st ${X.ans[i]!=null?'a':'u'}">${X.ans[i]!=null?'تمت الإجابة':'لم تتم الإجابة'}</span> ${X.flag[i]?'<span class="st f">مميز</span>':''}</td></tr>`).join('')||'<tr><td colspan="3">لا توجد أسئلة في هذا التصنيف.</td></tr>'}</table></div>
+   <div class="scroll"><table class="rv"><tr><th>السؤال</th><th>المجال</th><th>الحالة</th></tr>${ids.map(i=>`<tr class="go" data-i="${i}" tabindex="0"><td>${'السؤال '+ar(i+1)}</td><td>${esc(t.questions[X.qOrder?X.qOrder[i]:i].type)}</td><td><span class="st ${X.ans[i]!=null?'a':'u'}">${X.ans[i]!=null?'تمت الإجابة':'لم تتم الإجابة'}</span> ${X.flag[i]?'<span class="st f">مميز</span>':''}</td></tr>`).join('')||'<tr><td colspan="3">لا توجد أسئلة في هذا التصنيف.</td></tr>'}</table></div>
    <div class="row" style="margin-top:18px"><button id="bBack">العودة إلى الأسئلة</button><span style="flex:1"></span><button class="r pri" id="bEnd" style="background:#c0392b;border-color:#c0392b">إنهاء الاختبار</button></div>
   </div></section>`;
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{X.filter=b.dataset.f;saveX();examView()});
@@ -565,32 +939,84 @@ function reviewView(t){const N=t.questions.length,all=[...Array(N).keys()];
   $('bBack').onclick=()=>{X.screen='exam';saveX();examView()};$('bEnd').onclick=confirmEnd}
 function confirmEnd(){const t=curT(),u=t.questions.length-Object.keys(X.ans).length;
   modal(`<h3>إنهاء الاختبار؟</h3><p>${u?`لديك ${ar(u)} ${u>10?'سؤالاً':'أسئلة'} بلا إجابة. `:''}بعد الإنهاء لن تتمكن من تعديل إجاباتك.</p>`,[['رجوع'],['إنهاء الاختبار','pri',()=>finish(false)]])}
-function finish(timeout){clearInterval(tick);const t=curT();if(!t){X=null;saveX();return go('home')}
-  const items=t.questions.map((q,i)=>({t:q.type,k:q.skill||q.type,c:q.compare?1:0,ok:X.ans[i]===q.answer?1:0,a:X.ans[i]??null}));
-  const score=items.filter(x=>x.ok).length,total=items.length,sec=Math.min(t.minutes*60,t.minutes*60-left());
-  const at={tid:t.id,tr:trOf(t),title:t.title,ts:Date.now(),score,total,pct:Math.round(score/total*100),sec:Math.round(sec),items};
-  DB.attempts.push(at);saveDB();{const wk=Object.entries(items.reduce((m,it)=>{(m[it.k]??=[0,0]);m[it.k][1]++;if(it.ok)m[it.k][0]++;return m},{})).filter(([k,[c,n]])=>c/n<0.6).map(([k])=>k).join('، ');toSheet(timeout?'نتيجة (انتهى الوقت)':'نتيجة',{track:TRK[trOf(t)].name,test:t.title,score:score+'/'+total,pct:at.pct,minutes:Math.round(at.sec/60),weak:wk})}lastResult=DB.attempts.length-1;X=null;saveX();
-  if(timeout)modal('<h3>انتهى الوقت</h3><p>انتهى وقت الاختبار وحُفظت إجاباتك تلقائياً.</p>',[['عرض النتيجة','pri']]);
-  go('result')}
+async function gradeOnServer(t,ans,sec,timeout){
+  return api('gradeTest',{tid:t.id,answers:t.questions.map((_,i)=>ans[i]??null),
+    student:{name:DB.student.name,phone:normPhone(DB.student.phone)||DB.student.phone,cls:DB.student.cls},
+    track:TRK[trOf(t)].name,test:t.title,minutes:Math.round(sec/60),timeout:!!timeout,
+    device:navigator.userAgent.slice(0,120)});
+}
+async function finish(timeout){clearInterval(tick);examGuard(false);const t=curT();if(!t){X=null;saveX();return go('home')}
+  const sec=Math.round(Math.min(t.minutes*60,t.minutes*60-left())),ansDisp=Object.assign({},X.ans),bankMeta=X.bank||null;
+  if(bankMeta){X=null;saveX();$('view').innerHTML='<p class="loading">جارٍ تصحيح اختبارك في الخادم...</p>';
+    const answersOriginal=bankMeta.qids.map((_,i)=>ansDisp[i]==null?null:bankMeta.optMap[i][ansDisp[i]]);
+    let g=null;try{g=await gradeBank(bankMeta,answersOriginal,sec,timeout)}catch(e){}
+    if(g&&g.ok){DB.attempts.push(bankAttempt(g,bankMeta,bankMeta.qs,ansDisp,bankMeta.optMap,sec));saveDB();lastResult=DB.attempts.length-1;
+      if(timeout)modal('<h3>انتهى الوقت</h3><p>انتهى وقت الاختبار وصُحّحت إجاباتك في الخادم.</p>',[['عرض النتيجة','pri']]);
+      return go('result')}
+    const pend=load('alawal-pending-grade',[]);
+    pend.push({bank:true,examId:bankMeta.examId,attemptId:bankMeta.attemptId,qids:bankMeta.qids,answersOriginal,qs:bankMeta.qs,sec,timeout:!!timeout,ts:Date.now(),title:bankMeta.title,subject:bankMeta.subject,optMap:bankMeta.optMap,ans:ansDisp,minutes:bankMeta.minutes});
+    save('alawal-pending-grade',pend);
+    modal('<h3>حُفظت إجاباتك</h3><p>تعذّر الاتصال بخادم التصحيح الآن، فحُفظت إجاباتك على جهازك وستُصحح تلقائياً عند عودة الإنترنت، وستظهر نتيجتك في سجلك.</p>',[['حسناً','pri']]);
+    return go('home')}
+  const ans={};Object.entries(ansDisp).forEach(([i,v])=>{const oi=X.qOrder?X.qOrder[+i]:+i;ans[oi]=X.optMap&&X.optMap[oi]?X.optMap[oi][v]:v});
+  X=null;saveX();
+  $('view').innerHTML='<p class="loading">جارٍ تصحيح اختبارك في الخادم...</p>';
+  let g=null;
+  try{g=await gradeOnServer(t,ans,sec,timeout)}catch(e){}
+  if(g&&g.ok){
+    const items=t.questions.map((q,i)=>({t:q.type,k:q.skill||q.type,c:q.compare?1:0,ok:g.okFlags[i]?1:0,a:ans[i]??null}));
+    const at={tid:t.id,tr:trOf(t),title:t.title,ts:Date.now(),score:g.score,total:g.total,pct:g.pct,sec,items,review:g.review};
+    DB.attempts.push(at);saveDB();lastResult=DB.attempts.length-1;
+    if(timeout)modal('<h3>انتهى الوقت</h3><p>انتهى وقت الاختبار وصُحّحت إجاباتك في الخادم.</p>',[['عرض النتيجة','pri']]);
+    return go('result');
+  }
+  // لا اتصال: تُحفظ الإجابات دون درجة وتُصحح عند عودة الإنترنت
+  const pend=load('alawal-pending-grade',[]);
+  pend.push({tid:t.id,ans,sec,timeout:!!timeout,ts:Date.now()});save('alawal-pending-grade',pend);
+  modal('<h3>حُفظت إجاباتك</h3><p>تعذّر الاتصال بخادم التصحيح الآن، فحُفظت إجاباتك على جهازك وستُصحح تلقائياً عند عودة الإنترنت، وستظهر نتيجتك في سجلك.</p>',[['حسناً','pri']]);
+  go('home');
+}
+async function retryPendingGrades(){
+  const pend=load('alawal-pending-grade',[]);if(!pend.length||!studentOK())return;
+  const rest=[];
+  for(const p of pend){
+    if(p.bank){try{const g=await gradeBank(p,p.answersOriginal,p.sec,p.timeout);
+        if(g&&g.ok){DB.attempts.push(bankAttempt(g,p,p.qs,p.ans||{},p.optMap,p.sec,p.ts));saveDB();continue}}catch(e){}
+      rest.push(p);continue}
+    const t=TESTS.find(x=>x.id===p.tid);if(!t)continue;
+    try{await loadTest(t);const g=await gradeOnServer(t,p.ans,p.sec,p.timeout);
+      if(g&&g.ok){const items=t.questions.map((q,i)=>({t:q.type,k:q.skill||q.type,c:q.compare?1:0,ok:g.okFlags[i]?1:0,a:p.ans[i]??null}));
+        DB.attempts.push({tid:t.id,tr:trOf(t),title:t.title,ts:p.ts,score:g.score,total:g.total,pct:g.pct,sec:p.sec,items,review:g.review});saveDB();continue}
+    }catch(e){}
+    rest.push(p);
+  }
+  save('alawal-pending-grade',rest.length?rest:null);
+  if(rest.length<pend.length&&/^(home|record)$/.test(location.hash.slice(1)))route();
+}
+addEventListener('online',retryPendingGrades);
 
 /* ================= النتيجة ================= */
 function resultView(){const idx=lastResult??DB.attempts.length-1,a=DB.attempts[idx];if(!a)return go('home');
-  const t=TESTS.find(x=>x.id===a.tid),ti=TESTS.indexOf(t),nx=ti>=0?nextInTrack(ti):-1,bio=byUnit(atTr(a)),uw=unitW(atTr(a));
+  const t=a.bank?null:TESTS.find(x=>x.id===a.tid),ti=t?TESTS.indexOf(t):-1,nx=ti>=0?nextInTrack(ti):-1,bio=byUnit(atTr(a)),uw=unitW(atTr(a));
+  const qs=a.qs||(t&&t.questions)||[];
+  if(t&&!t.questions&&!a.qs){$('view').innerHTML='<p class="loading">جارٍ تحميل مراجعة الإجابات...</p>';loadTest(t).then(()=>resultView()).catch(()=>{});return}
   const grp=key=>{const m={};a.items.forEach(it=>{const k=key(it);if(!k)return;(m[k]??=[0,0]);m[k][1]++;if(it.ok)m[k][0]++});return Object.entries(m)};
   const types=grp(it=>it.t).concat(grp(it=>it.c?'أسئلة المقارنة':null)),skills=grp(it=>it.k).map(([k,[c,n]])=>({k,c,n,p:Math.round(c/n*100)})).filter(s=>s.p<100).sort((x,y)=>x.p-y.p);
   const msg=a.pct>=90?'أداء ممتاز':a.pct>=75?'أداء جيد جداً':a.pct>=60?'أداء جيد، وتستطيع أفضل':'تحتاج إلى مزيد من التدريب';
   $('view').innerHTML=`<section class="band alt"><div class="wrap" style="max-width:1000px">
   <div class="card"><div class="score"><div class="ring" style="background:conic-gradient(${barColor(a.pct)} ${a.pct}%,var(--pane) 0)"><span>${ar(a.pct)}٪</span></div>
-   <div style="flex:1;min-width:220px"><p class="small" style="margin:0">${esc(t?fullName(t):a.title)}${DB.student.name?' · '+esc(DB.student.name):''}</p><h2 style="font-size:clamp(28px,4vw,40px)">${msg}</h2>
+   <div style="flex:1;min-width:220px"><p class="small" style="margin:0">${esc(t?fullName(t):(TRK[atTr(a)]?TRK[atTr(a)].short+' · ':'')+a.title)}${DB.student.name?' · '+esc(DB.student.name):''}</p><h2 style="font-size:clamp(28px,4vw,40px)">${msg}</h2>
    <p>${`أجبت إجابة صحيحة عن ${ar(a.score)} من ${ar(a.total)} سؤالاً، في ${fmt(a.sec)} دقيقة.`}</p>
-   <div class="row"><a class="btn wa" href="${waLink(atTr(a))}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><a class="btn" href="#record">سجلي وتحليلي</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div><p class="sendnote">يمكنك إرسال نتيجتك إلى مدرب ${TRK[atTr(a)].subj}${CFG[AUTH[atTr(a)]]?` (${CFG[AUTH[atTr(a)]]})`:''} ليراجعها معك. اضغط «إرسال التقرير عبر واتساب»، فيُفتح واتساب برسالة جاهزة إلى الرقم ${ar(phTxt(atTr(a)))}، ثم اضغط إرسال.</p></div></div>
+   <div class="row"><a class="btn wa" href="${waLink(atTr(a))}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><a class="btn" href="#record">سجلي وتحليلي</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div><p class="sendnote">يمكنك إرسال نتيجتك إلى مدرب ${TRK[atTr(a)].subj}${CFG[AUTH[atTr(a)]]?` (${CFG[AUTH[atTr(a)]]})`:''} ليراجعها معك. اضغط «إرسال التقرير عبر واتساب»، فيُفتح واتساب برسالة جاهزة إلى مدرب المادة، ثم اضغط إرسال.</p></div></div>
    <div class="split" style="margin-top:22px"><div><h3>${uw?'النتيجة حسب الوحدة':'النتيجة حسب المجال'}</h3><div class="bars">${types.map(([k,[c,n]])=>bar(k,c,n)).join('')}</div></div>
    <div><h3>${uw?'وحدات تحتاج مراجعة في هذا الاختبار':'مهارات تحتاج مراجعة في هذا الاختبار'}</h3>${skills.length?`<div class="weak">${skills.slice(0,5).map(s=>`<div class="w ${s.p>=50?'m':''}"><b>${esc(s.k)}</b>أجبت صحيحاً عن ${ar(s.c)} من ${ar(s.n)}<div class="tip">${md(tipOf(s.k))}</div></div>`).join('')}</div>`:'<p>أجبت عن جميع الأسئلة إجابة صحيحة.</p>'}</div></div>
   </div>
   <h2 style="margin-top:28px">مراجعة الإجابات</h2>
-  <div class="tabs"><button class="on" data-rf="all">الكل</button><button data-rf="no">الخاطئة وغير المجاب عنها</button></div>
-  <div id="ansList">${t?t.questions.map((q,i)=>{const it=a.items[i]||{},cs=choicesOf(q),u=it.a;return `<div class="ans ${it.ok?'ok':'no'}" data-ok="${it.ok?1:0}"><p><b>${'السؤال '+ar(i+1)}</b> <span class="small">· ${esc(q.type)} · ${esc(q.skill||'')}</span></p>${qText(q)}
-   <p>إجابتك: ${u==null?'<span class="st u">لم تُجب</span>':`<span class="st ${it.ok?'a':'u'}">${LET[u]}) ${md(cs[u])}</span>`} · الإجابة الصحيحة: <b>${LET[q.answer]}) ${md(cs[q.answer])}</b></p><p class="small">${bio?'':'الحل: '}${md(q.explain||'')}</p></div>`}).join(''):''}</div>
+  ${a.review?`<div class="tabs"><button class="on" data-rf="all">الكل</button><button data-rf="no">الخاطئة وغير المجاب عنها</button></div>
+  <div id="ansList">${qs.map((q,i)=>{const it=a.items[i]||{},cs=choicesOf(q),u=it.a,rv=a.review[i]||{};return `<div class="ans ${it.ok?'ok':'no'}" data-ok="${it.ok?1:0}"><p><b>${'السؤال '+ar(i+1)}</b> <span class="small">· ${esc(q.type)} · ${esc(q.skill||'')}</span></p>${qText(q)}
+   <p>إجابتك: ${u==null?'<span class="st u">لم تُجب</span>':`<span class="st ${it.ok?'a':'u' }">${LET[u]}) ${md(cs[u])}</span>`} · الإجابة الصحيحة: ${rv.answer==null?'—':`<b>${LET[rv.answer]}) ${md(cs[rv.answer])}</b>`}</p><p class="small">${bio?'':'الحل: '}${md(rv.explain||'')}</p></div>`}).join('')}</div>`
+  :(a.bank||a.reviewLocked?'<div class="card"><p>مراجعة الإجابات معطّلة من المدرب في هذا الاختبار، فتظهر درجتك فقط. تواصل مع مدرب المادة إن أردت مناقشة إجاباتك.</p></div>'
+  :'<div class="card"><p>مراجعة إجابات هذه المحاولة القديمة غير محفوظة على الجهاز. أعد الاختبار لتظهر المراجعة كاملة بعد التصحيح.</p></div>')}
   </div></section>`;
   $('rAgain')&&($('rAgain').onclick=()=>startTest(ti));$('rNext')&&($('rNext').onclick=()=>startTest(nx));
   document.querySelectorAll('[data-rf]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-rf]').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('#ansList .ans').forEach(e=>e.hidden=b.dataset.rf==='no'&&e.dataset.ok==='1')});
@@ -603,7 +1029,7 @@ function record(){if(!recTr){const l=DB.attempts[DB.attempts.length-1];recTr=l?a
   <h2>سجلي وتحليل أدائي</h2>${contactBox(recTr)}<p class="small">يُحفظ هذا السجل على هذا الجهاز وهذا المتصفح فقط، ولا يُرسل إلى أي جهة إلا إذا أرسلت التقرير بنفسك.</p>
   <div class="card alt"><div class="form"><label>اسم الطالب (إلزامي)<input id="sName" value="${esc(st.name)}" autocomplete="name"></label><label>رقم جوال الطالب (إلزامي)<input id="sPhone" type="tel" inputmode="tel" dir="ltr" value="${esc(st.phone||'')}" placeholder="05xxxxxxxx"></label><label>الصف أو المدرسة (اختياري)<input id="sCls" value="${esc(st.cls)}"></label></div>
    <div class="row" style="margin-top:12px"><a class="btn wa" id="sWa" href="${waLink(recTr)}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><button id="sCopy">نسخ التقرير</button><span class="small" id="sMsg"></span></div>
-   <p class="small" style="margin:8px 0 0">يُفتح واتساب برسالة جاهزة فيها نتائجك في ${TRK[recTr].name} إلى الرقم ${ar(phTxt(recTr))}، وتضغط أنت زر الإرسال. لإرسال مادة أخرى اخترها من الأزرار بالأسفل.</p></div>
+   <p class="small" style="margin:8px 0 0">يُفتح واتساب برسالة جاهزة فيها نتائجك في ${TRK[recTr].name} إلى مدرب المادة، وتضغط أنت زر الإرسال. لإرسال مادة أخرى اخترها من الأزرار بالأسفل.</p></div>
   <div class="tabs" style="margin-top:18px">${TRL.map(k=>`<button data-tr="${k}" class="${recTr===k?'on':''}">${TRK[k].name}</button>`).join('')}</div>
   ${!s?`<div class="card" style="margin-top:18px;text-align:center"><h3>لا توجد نتائج بعد في ${TRK[recTr].name}</h3><p>ابدأ أول اختبار، وسيظهر هنا تحليل أدائك ونقاط ضعفك.</p><a class="btn pri" href="#tests">اذهب إلى الاختبارات</a></div>`:`
   <div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.done)} / ${ar(TL.length)}</b><span>اختبارات مختلفة</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div></div>
@@ -624,7 +1050,7 @@ function record(){if(!recTr){const l=DB.attempts[DB.attempts.length-1];recTr=l?a
   $('sClear')&&($('sClear').onclick=()=>modal('<h3>مسح السجل؟</h3><p>ستُحذف جميع نتائجك المحفوظة على هذا الجهاز نهائياً.</p>',[['رجوع'],['مسح السجل','pri',()=>{DB.attempts=[];saveDB();lastResult=null;record()}]]))}
 
 /* ================= الأدوات ================= */
-function tools(){const sq=[...Array(20)].map((_,i)=>i+1),cu=[...Array(10)].map((_,i)=>i+1);
+function tools(){if(!window.BIO_REVIEW){$('view').innerHTML='<p class="loading">جارٍ تحميل الأدوات...</p>';loadScript('data/bio-review.js').then(()=>tools()).catch(()=>{window.BIO_REVIEW=[];tools()});return}const sq=[...Array(20)].map((_,i)=>i+1),cu=[...Array(10)].map((_,i)=>i+1);
   const conv=[['1/2','0.5','50'],['1/3','0.333...','33.3'],['2/3','0.666...','66.7'],['1/4','0.25','25'],['3/4','0.75','75'],['1/5','0.2','20'],['2/5','0.4','40'],['1/6','0.1666...','16.7'],['1/8','0.125','12.5'],['3/8','0.375','37.5'],['5/8','0.625','62.5'],['1/9','0.111...','11.1'],['1/10','0.1','10'],['1/20','0.05','5'],['1/25','0.04','4'],['1/50','0.02','2']];
   $('view').innerHTML=`<section class="band"><div class="wrap">
   <h2>أدوات الطالب</h2>
@@ -667,6 +1093,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&$('modal').innerHTML){$('mod
 let lastWide=innerWidth>=1200;addEventListener('resize',()=>{const w=innerWidth>=1200;if(w!==lastWide&&location.hash==='#exam'&&X&&X.screen==='exam')examView();lastWide=w});
 
 TEAM=load('alawal-team',null);
-flushSheet();
+restoreBankX();applyQFont();
+flushSheet();retryPendingGrades();
 route();paintTeam();refreshTeam();
 }
