@@ -175,7 +175,7 @@ const waLink=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent(reportText(t
 /* ================= المشرف والمدربون ================= */
 /* دخول المشرف والمدربين. التحقق من كلمة المرور يتم في سكربت Google (google-sheet/Code.gs)، ولا تُحفظ كلمات المرور في ملفات المنصة. */
 const STAFF_KEY='alawal-staff';
-let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:''},stuEdit:null};
+let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null};
 const staffS=()=>{try{const v=JSON.parse(sessionStorage.getItem(STAFF_KEY)||'null');return v&&v.token&&v.user&&v.user.name!=null?v:null}catch(e){return null}};
 const staffSave=s=>s?sessionStorage.setItem(STAFF_KEY,JSON.stringify(s)):sessionStorage.removeItem(STAFF_KEY);
 const isAdmin=()=>staffS()?.user?.role==='مشرف';
@@ -253,7 +253,7 @@ function staffLogin(){$('view').innerHTML=`<section class="login"><div class="lb
   $('sForm').onsubmit=async e=>{e.preventDefault();const u=$('sUser').value.trim(),p=$('sPass').value,er=$('sErr'),b=$('sGo');
     if(!u||!p){er.textContent='اكتب اسم المستخدم وكلمة المرور.';return}
     b.disabled=true;b.textContent='جارٍ التحقق...';er.textContent='';
-    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});paintHeader();SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:''},stuEdit:null};staffView()}
+    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});paintHeader();SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null};staffView()}
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='دخول'}};
   $('sUser').focus()}
 
@@ -373,17 +373,19 @@ function passForm(){const m=$('modal');
   $('pwO').focus()}
 
 
-/* حسابات الطلاب في لوحة الطاقم: قاعدة بيانات قابلة للبحث والتصفية والتصدير،
-   وتفعيل الحسابات المنتظرة بعد مطابقة رمز التحقق ورقم مرسل واتساب.
+/* حسابات الطلاب في لوحة الطاقم: قاعدة بيانات قابلة للبحث والتصفية والتصدير.
+   الحساب الجديد يُفعَّل تلقائياً ويبدأ الطالب فوراً، وتوثيق الجوال اختياري بمطابقة
+   رمز التحقق ورقم مرسل واتساب. المشرف يقدر يرجع للتفعيل اليدوي أو يفعّل كل المنتظرين.
    الإنشاء اليدوي وتعديل البيانات وإعادة تعيين كلمة المرور للمشرف فقط. */
 const stuStatusBadge=st=>`<span class="bdg ${st==='نشط'?'ok':st==='بانتظار التفعيل'?'warn':'bad'}">${esc(st)}</span>`;
+const stuVerifyBadge=x=>x.verified?'<span class="bdg ok">موثّق ✓</span>':'<span class="bdg warn">غير موثّق</span>';
 async function studentsTab(){const B=$('sBody');
   if(!SF.stu){B.innerHTML='<p class="loading">جارٍ تحميل حسابات الطلاب...</p>';
     try{SF.stu=await api('studentAccounts')}catch(e){return staffErr(e.message)}}
   const adm=isAdmin(),f=SF.stf,all=SF.stu.students||[];
   const cities=[...new Set(all.map(x=>x.city).filter(Boolean))].sort();
   const q=normAr(f.q);
-  const rows=all.filter(x=>(!f.city||x.city===f.city)&&(!f.grade||x.grade===f.grade)&&(!f.status||x.status===f.status)&&(!f.track||x.track===f.track)
+  const rows=all.filter(x=>(!f.city||x.city===f.city)&&(!f.grade||x.grade===f.grade)&&(!f.status||x.status===f.status)&&(!f.track||x.track===f.track)&&(!f.verified||(f.verified==='موثّق')===!!x.verified)
     &&(!q||normAr(x.name).includes(q)||x.username.includes(f.q.trim().toLowerCase())||toEn(x.phone).includes(toEn(f.q))));
   const pend=all.filter(x=>x.status==='بانتظار التفعيل').length;
   const chip=(label,n,attr,val)=>`<button type="button" class="countchip" data-chip="${attr}" data-val="${esc(val)}">${esc(label)} <b>${ar(n)}</b></button>`;
@@ -392,9 +394,13 @@ async function studentsTab(){const B=$('sBody');
     <div class="stat"><b>${ar(all.length)}</b><span>حساب طالب</span></div>
     <div class="stat"><b>${ar(pend)}</b><span>بانتظار التفعيل</span></div>
     <div class="stat"><b>${ar(all.filter(x=>x.status==='نشط').length)}</b><span>حساب نشط</span></div>
+    <div class="stat"><b>${ar(all.filter(x=>x.verified).length)}</b><span>جوال موثّق</span></div>
+    <div class="stat"><b>${ar(all.filter(x=>!x.verified).length)}</b><span>غير موثّق بعد</span></div>
     <div class="stat"><b>${ar(SF.stu.legacy||0)}</b><span>طالب قديم بلا حساب بعد</span></div>
    </div>
-   ${pend?`<div class="resume"><p>لديك ${ar(pend)} حساباً بانتظار التفعيل. طابق رمز التحقق ورقم مرسل رسالة واتساب مع الجدول، ثم اضغط «تفعيل».</p><button class="gold" id="stPend">عرض المنتظرين فقط</button></div>`:''}
+   <div class="resume"><p>وضع تفعيل الحسابات الجديدة: <b>${SF.stu.activationMode==='manual'?'تفعيل يدوي (ينتظر الطالب حتى تفعّله)':'تفعيل تلقائي (يبدأ الطالب فوراً دون انتظار)'}</b>. التوثيق بالواتساب اختياري في الحالتين، والحساب غير الموثّق يعمل وموسوم عندك هنا.</p>
+   ${adm?`<div class="row"><button class="${SF.stu.activationMode==='manual'?'':'pri'}" id="stModeAuto">تفعيل تلقائي</button><button class="${SF.stu.activationMode==='manual'?'pri':''}" id="stModeManual">تفعيل يدوي</button></div>`:''}</div>
+   ${pend?`<div class="resume"><p>لديك ${ar(pend)} حساباً بانتظار التفعيل.</p><div class="row"><button class="gold" id="stPend">عرض المنتظرين فقط</button><button class="pri" id="stBulk">تفعيل كل المنتظرين</button></div></div>`:''}
    <div class="countrow"><span class="small">حسب المدينة:</span>${(SF.stu.byCity||[]).slice(0,10).map(c=>chip(c.name,c.n,'city',c.name)).join('')}</div>
    <div class="countrow"><span class="small">حسب الصف:</span>${(SF.stu.byGrade||[]).map(c=>chip(c.name,c.n,'grade',c.name)).join('')}</div>
    <div class="countrow"><span class="small">حسب المسار:</span>${(SF.stu.byTrack||[]).map(c=>chip(c.name,c.n,'track',c.name)).join('')}</div>
@@ -403,16 +409,17 @@ async function studentsTab(){const B=$('sBody');
     <label>المدينة<select id="stCity"><option value="">كل المدن</option>${cities.map(c=>`<option ${c===f.city?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
     <label>الصف<select id="stGrade"><option value="">كل الصفوف</option>${STUDENT_GRADES.map(g=>`<option ${g===f.grade?'selected':''}>${g}</option>`).join('')}</select></label>
     <label>المسار<select id="stTrack"><option value="">كل المسارات</option>${STUDY_TRACKS.map(t=>`<option ${t.label===f.track?'selected':''}>${t.label}</option>`).join('')}</select></label>
+    <label>توثيق الجوال<select id="stVerified"><option value="">الكل</option>${['موثّق','غير موثّق'].map(g=>`<option ${g===f.verified?'selected':''}>${g}</option>`).join('')}</select></label>
     <label>الحالة<select id="stStatus"><option value="">كل الحالات</option>${['بانتظار التفعيل','نشط','مرفوض','موقوف'].map(g=>`<option ${g===f.status?'selected':''}>${g}</option>`).join('')}</select></label>
     <div class="row"><button id="stRe">تحديث</button><button class="pri" id="stX" ${rows.length?'':'disabled'}>تنزيل ملف Excel</button>${adm?'<button class="gold" id="stNew">إنشاء حساب طالب</button>':''}</div>
    </div>
    <p class="small">${rows.length?ar(rows.length)+' حساباً مطابقاً':'لا توجد حسابات مطابقة.'} أرقام الجوال والمدينة تظهر للطاقم فقط.</p>
    <div id="stForm"></div>
-   ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الجوال</th><th>الصف</th><th>المدينة</th><th>المسار</th><th>الحالة</th><th>رمز التحقق</th><th>التسجيل</th><th>الاختبارات</th><th>آخر نتيجة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
+   ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الجوال</th><th>الصف</th><th>المدينة</th><th>المسار</th><th>الحالة</th><th>التوثيق</th><th>رمز التحقق</th><th>التسجيل</th><th>الاختبارات</th><th>آخر نتيجة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
     ${rows.slice(0,500).map(x=>{const i=all.indexOf(x);return `<tr class="${x.status==='نشط'?'':'off'}">
      <td>${esc(x.name)}${x.mustChange?' <small class="small">(لم يغيّر المؤقتة)</small>':''}</td>
      <td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone)}</td><td>${esc(x.grade)}</td><td>${esc(x.city)}</td><td>${esc(x.track||'قدرات وتحصيلي')}</td>
-     <td>${stuStatusBadge(x.status)}</td><td dir="ltr">${x.code?'<b>'+esc(x.code)+'</b>':'—'}</td>
+     <td>${stuStatusBadge(x.status)}${x.isNew?' <span class="bdg">جديد</span>':''}</td><td>${stuVerifyBadge(x)}</td><td dir="ltr">${x.code?'<b>'+esc(x.code)+'</b>':'—'}</td>
      <td dir="ltr">${esc(x.registered)}</td><td>${ar(x.tests)}</td>
      <td>${x.lastPct==null?'—':ar(x.lastPct)+'٪'}${x.lastTest?'<br><small class="small">'+esc(x.lastTest)+'</small>':''}</td>
      <td dir="ltr">${esc(x.lastLogin||'—')}</td>
@@ -420,6 +427,8 @@ async function studentsTab(){const B=$('sBody');
       ${x.status!=='نشط'?`<button class="sm" data-st-act="${i}">تفعيل</button>`:''}
       ${x.status==='بانتظار التفعيل'?`<button class="sm" data-st-rej="${i}">رفض</button>`:''}
       ${x.status==='نشط'?`<button class="sm" data-st-off="${i}">إيقاف</button>`:''}
+      ${!x.verified?`<button class="sm" data-st-verify="${i}">توثيق</button>`:`<button class="sm" data-st-unverify="${i}">إلغاء التوثيق</button>`}
+      ${adm?`<button class="sm" data-st-del="${i}">حذف</button>`:''}
       <a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${'966'+x.phone.slice(1)}?text=${encodeURIComponent(stuWaMsg(x))}">واتساب</a>
       ${adm?`<button class="sm" data-st-edit="${i}">تعديل</button> <button class="sm" data-st-reset="${i}">كلمة مرور جديدة</button>`:''}
      </td></tr>`}).join('')}
@@ -432,11 +441,20 @@ async function studentsTab(){const B=$('sBody');
   $('stTrack').onchange=e=>{f.track=e.target.value;rerender()};
   B.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{f[b.dataset.chip]=f[b.dataset.chip]===b.dataset.val?'':b.dataset.val;rerender()});
   const pb=$('stPend');if(pb)pb.onclick=()=>{f.status='بانتظار التفعيل';rerender()};
+  $('stVerified').onchange=e=>{f.verified=e.target.value;rerender()};
+  const setMode=async(mode,btn)=>{btn.disabled=true;
+    try{await api('studentActivationMode',{mode});SF.stu=null;studentsTab()}
+    catch(e){btn.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}};
+  const ma=$('stModeAuto');if(ma)ma.onclick=()=>setMode('auto',ma);
+  const mm=$('stModeManual');if(mm)mm.onclick=()=>modal('<h3>التفعيل اليدوي</h3><p>كل حساب جديد سيبقى «بانتظار التفعيل» ولن يبدأ الطالب حتى تفعّله أنت أو مدرب. الحسابات الحالية لا تتأثر.</p>',[['رجوع'],['تفعيل يدوي','pri',()=>setMode('manual',mm)]]);
+  const bk=$('stBulk');if(bk)bk.onclick=()=>modal(`<h3>تفعيل كل المنتظرين</h3><p>سيُفعَّل ${ar(pend)} حساباً دفعة واحدة ويبدأ أصحابها فوراً. تبقى موسومة «غير موثّق» حتى تطابق رموزها مع رسائل واتساب.</p>`,
+    [['رجوع'],['تفعيل الكل','pri',async()=>{try{const j=await api('studentBulkActivate');SF.stu=null;await studentsTab();
+      modal(`<p>تم تفعيل ${ar(j.activated)} حساباً.</p>`,[['حسناً','pri']])}catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]]);
   $('stRe').onclick=()=>{SF.stu=null;studentsTab()};
   $('stX').onclick=()=>exportStudentsCSV(rows);
   const nb=$('stNew');if(nb)nb.onclick=()=>{SF.stuEdit={isNew:true,name:'',username:'',phone:'',grade:'',city:'',track:'both'};studentForm()};
-  const setStatus=async(x,status,btn)=>{btn.disabled=true;
-    try{await api('studentAccountStatus',{username:x.username,status});SF.stu=null;studentsTab()}
+  const setStatus=async(x,status,btn,verified)=>{btn.disabled=true;
+    try{await api('studentAccountStatus',{username:x.username,status,verified});SF.stu=null;studentsTab()}
     catch(e){btn.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}};
   B.querySelectorAll('[data-st-act]').forEach(b=>b.onclick=()=>setStatus(all[+b.dataset.stAct],'نشط',b));
   B.querySelectorAll('[data-st-rej]').forEach(b=>b.onclick=()=>{const x=all[+b.dataset.stRej];
@@ -445,6 +463,14 @@ async function studentsTab(){const B=$('sBody');
   B.querySelectorAll('[data-st-off]').forEach(b=>b.onclick=()=>{const x=all[+b.dataset.stOff];
     modal(`<h3>إيقاف حساب ${esc(x.name)}</h3><p>سينتهي دخوله الحالي ولن يستطيع الدخول حتى تعيد تفعيله. نتائجه محفوظة.</p>`,
       [['رجوع'],['إيقاف الحساب','pri',()=>setStatus(x,'موقوف',b)]])});
+  B.querySelectorAll('[data-st-verify]').forEach(b=>b.onclick=()=>{const x=all[+b.dataset.stVerify];
+    modal(`<h3>توثيق جوال ${esc(x.name)}</h3><p>تأكد أن رسالة واتساب جاءت من رقم الطالب ${esc(x.phone)} وفيها رمز التحقق <b dir="ltr">${esc(x.code||'')}</b>. بعد التوثيق يظهر حسابه «موثّق»${x.status==='بانتظار التفعيل'?' ويُفعَّل في الوقت نفسه':''}.</p>`,
+      [['رجوع'],['توثيق','pri',()=>setStatus(x,'نشط',b,true)]])});
+  B.querySelectorAll('[data-st-unverify]').forEach(b=>b.onclick=()=>{const x=all[+b.dataset.stUnverify];setStatus(x,x.status,b,false)});
+  B.querySelectorAll('[data-st-del]').forEach(b=>b.onclick=()=>{const x=all[+b.dataset.stDel];
+    modal(`<h3>حذف حساب ${esc(x.name)}</h3><p>سيُحذف الحساب نهائياً ولن يستطيع الدخول. نتائجه في السجل تبقى، وإن سجّل من جديد برقم جواله ارتبطت به. إن أردت منعه مؤقتاً فاستعمل «إيقاف» بدلاً من الحذف.</p>`,
+      [['رجوع'],['حذف نهائي','pri',async()=>{try{await api('studentAccountDelete',{username:x.username});SF.stu=null;studentsTab()}
+        catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]])});
   B.querySelectorAll('[data-st-edit]').forEach(b=>b.onclick=()=>{SF.stuEdit=Object.assign({isNew:false},all[+b.dataset.stEdit]);studentForm()});
   B.querySelectorAll('[data-st-reset]').forEach(b=>b.onclick=()=>{const x=all[+b.dataset.stReset];
     modal(`<h3>إعادة تعيين كلمة المرور</h3><p>ستُنشأ كلمة مرور مؤقتة جديدة لـ ${esc(x.name)} وتتوقف كلمته الحالية وجلساته. ترسلها له على واتساب، ويغيّرها عند دخوله.</p>`,
@@ -455,7 +481,8 @@ async function studentsTab(){const B=$('sBody');
 }
 function stuWaMsg(x){
   if(x.status==='بانتظار التفعيل')return `السلام عليكم ${x.name}، حسابك في منصة الأول بانتظار التفعيل. أرسل رمز التحقق ${x.code||''} من هذا الرقم إلى واتساب مشرف المنصة حتى يُفعَّل حسابك (${x.username}).`;
-  if(x.status==='نشط')return `السلام عليكم ${x.name}، حسابك في منصة الأول مفعَّل. اسم المستخدم: ${x.username}، ويمكنك الدخول به أو برقم جوالك.`;
+  if(x.status==='نشط'&&!x.verified)return `السلام عليكم ${x.name}، حسابك في منصة الأول مفعَّل وتقدر تبدأ الاختبارات فوراً. اسم المستخدم: ${x.username}. ولتوثيق رقم جوالك اختيارياً أرسل رمز التحقق ${x.code||''} من هذا الرقم إلى واتساب مشرف المنصة.`;
+  if(x.status==='نشط')return `السلام عليكم ${x.name}، حسابك في منصة الأول مفعَّل وموثّق. اسم المستخدم: ${x.username}، ويمكنك الدخول به أو برقم جوالك.`;
   return `السلام عليكم ${x.name}، بخصوص حسابك في منصة الأول (${x.username})، تواصل مع مشرف المنصة.`;
 }
 function stuCredMsg(x,pass,isNew){return `السلام عليكم ${x.name}\n${isNew?'تم إنشاء حسابك':'تم تغيير كلمة مرور حسابك'} في منصة الأول للقدرات والتحصيلي.\n\nرابط المنصة: ${location.href.split('#')[0]}#login\nاسم المستخدم: ${x.username}\nكلمة المرور المؤقتة: ${pass}${x.code?'\nرمز التحقق: '+x.code+'\nحسابك بانتظار التفعيل، أرسل رمز التحقق من جوالك إلى واتساب مشرف المنصة حتى يُفعَّل.':''}\n\nعند أول دخول ستطلب منك المنصة كتابة كلمة مرور جديدة خاصة بك.`}
@@ -506,9 +533,9 @@ function studentForm(){const v=SF.stuEdit,box=$('stForm');if(!box)return;
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
   box.scrollIntoView({block:'nearest'});$(v.isNew?'stName':'stPass').focus()}
 function exportStudentsCSV(rows){
-  const H=['اسم الطالب','اسم المستخدم','الجوال','الصف','المدينة','المسار','الحالة','تاريخ التسجيل','عدد الاختبارات','آخر اختبار','آخر نتيجة ٪','آخر دخول'];
+  const H=['اسم الطالب','اسم المستخدم','الجوال','الصف','المدينة','المسار','الحالة','توثيق الجوال','تاريخ التسجيل','عدد الاختبارات','آخر اختبار','آخر نتيجة ٪','آخر دخول'];
   const c=v=>{v=String(v??'');if(/^[=+\-@]/.test(v)&&isNaN(+v))v="'"+v;return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const L=[H,...rows.map(x=>[x.name,x.username,'="'+x.phone+'"',x.grade,x.city,x.track||'قدرات وتحصيلي',x.status,x.registered,x.tests,x.lastTest,x.lastPct==null?'':x.lastPct,x.lastLogin])]
+  const L=[H,...rows.map(x=>[x.name,x.username,'="'+x.phone+'"',x.grade,x.city,x.track||'قدرات وتحصيلي',x.status,x.verified?'موثّق':'غير موثّق',x.registered,x.tests,x.lastTest,x.lastPct==null?'':x.lastPct,x.lastLogin])]
     .map(a=>a.map((v,i)=>i===2&&String(v).startsWith('="')?v:c(v)).join(','));
   const blob=new Blob(['\uFEFF'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');
   const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -933,10 +960,11 @@ function bindFontBtns(){const a=$('fMinus'),b=$('fPlus');if(a)a.onclick=()=>{qFo
 
 
 /* ================= حسابات الطلاب =================
-   التسجيل باسم مستخدم وكلمة مرور وجوال وصف ومدينة، ثم إرسال رمز التحقق من جوال
-   الطالب إلى واتساب مشرف المنصة، ويبقى الحساب بانتظار التفعيل حتى يفعّله الطاقم.
-   الإرسال التلقائي إلى الطالب يحتاج خدمة WhatsApp Business API المدفوعة،
-   فالتحقق هنا بأن الرسالة جاءت من رقم الطالب نفسه. */
+   التسجيل باسم مستخدم وكلمة مرور وجوال وصف ومدينة ومسار، والحساب يُفعَّل تلقائياً
+   فيبدأ الطالب الاختبارات فوراً دون انتظار المشرف (والمشرف يقدر يرجع للتفعيل اليدوي
+   من لوحته). إثبات ملكية الجوال برمز يصل إلى الطالب يحتاج خدمة رسائل أو WhatsApp
+   Business API المدفوعة، فالتوثيق اختياري: يرسل الطالب رمز التحقق من جواله إلى
+   واتساب مشرف المنصة فيعلّمه الطاقم «موثّق»، وحسابه يعمل قبل ذلك وموسوم «غير موثّق». */
 const STUDENT_GRADES=['أول ثانوي','ثاني ثانوي','ثالث ثانوي','خريج ثانوي','طالب جامعي','أخرى'];
 const SA_CITIES=('الرياض، جدة، مكة المكرمة، المدينة المنورة، الدمام، الخبر، الظهران، الطائف، تبوك، بريدة، خميس مشيط، أبها، حائل، نجران، الجبيل، الجبيل الصناعية، ينبع، الخرج، عرعر، سكاكا، جازان، القريات، الباحة، القطيف، الهفوف، المبرز، حفر الباطن، رفحاء، طريف، العويقيلة، دومة الجندل، طبرجل، عنيزة، الرس، المذنب، البكيرية، البدائع، الشماسية، رياض الخبراء، عيون الجواء، الأسياح، النبهانية، ضريه، عقلة الصقور، وادي الدواسر، السليل، ليلى، حوطة بني تميم، الحريق، المزاحمية، ضرما، شقراء، مرات، ثادق، حريملاء، رماح، الدرعية، القويعية، عفيف، الدوادمي، المجمعة، الزلفي، الغاط، تمير، جلاجل، حوطة سدير، روضة سدير، الأرطاوية، الدلم، رابغ، خليص، الكامل، الجموم، بحرة، الليث، القنفذة، العرضيات، المويه، الخرمة، تربة، رنية، ميسان، أضم، العلا، بدر، الحناكية، مهد الذهب، خيبر، العيص، وادي الفرع، رأس تنورة، بقيق، النعيرية، قرية العليا، الخفجي، صفوى، سيهات، تاروت، عنك، العوامية، العيون، الجفر، العمران، الطرف، محايل عسير، النماص، تنومة، سبت العلاية، بيشة، تثليث، سراة عبيدة، ظهران الجنوب، أحد رفيدة، رجال ألمع، المجاردة، بارق، طريب، الحرجة، الفرشة، الأمواه، الوجه، ضباء، تيماء، أملج، حقل، البدع، بقعاء، الغزالة، الشنان، الحائط، موقق، سميراء، الشملي، السليمي، صبيا، أبو عريش، صامطة، بيش، الدرب، العارضة، أحد المسارحة، ضمد، فيفا، الريث، هروب، العيدابي، فرسان، الطوال، الحرث، الدائر، شرورة، حبونا، بدر الجنوب، يدمة، ثار، خباش، الخرخير، بلجرشي، المندق، المخواة، قلوة، العقيق، القرى، الحجرة، غامد الزناد، مدينة أخرى').split('، ');
 const normAr=v=>String(v||'').replace(/[\u064B-\u0652]/g,'').replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ؤئ]/g,'ء').trim().toLowerCase();
@@ -964,8 +992,17 @@ function bindEyes(scope){(scope||document).querySelectorAll('[data-eye]').forEac
 const trackCards=(name,sel)=>`<div class="trackcards" role="radiogroup" aria-label="المسار الدراسي">${STUDY_TRACKS.map(t=>`<label class="trackcard"><input type="radio" name="${name}" value="${t.code}" ${sel===t.code?'checked':''}><span class="tc-icon" aria-hidden="true">${t.icon}</span><b>${t.label}</b><small>${t.desc}</small></label>`).join('')}</div>`;
 const passOKClient=p=>String(p||'').length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
 const verifyWaLink=info=>`https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent(
-  'السلام عليكم، أنا '+info.name+'، سجلت حساباً في منصة الأول للقدرات والتحصيلي وأطلب تفعيله.\n'+
+  'السلام عليكم، أنا '+info.name+'، سجلت حساباً في منصة الأول للقدرات والتحصيلي وأطلب توثيق رقم جوالي.\n'+
   'اسم المستخدم: '+info.username+'\nرقم جوالي: '+info.phone+'\nرمز التحقق: '+info.code)}`;
+/* سؤال تحقق حسابي من الخادم ضد التسجيل الآلي، يُجدَّد عند كل محاولة */
+let regCaptcha=null;
+async function loadCaptcha(){
+  const box=$('rCaptchaQ');if(!box)return;
+  box.textContent='جارٍ تجهيز سؤال التحقق...';
+  try{regCaptcha=await api('registerCaptcha');
+    box.innerHTML=`سؤال تحقق: كم حاصل <b dir="ltr">${ar(regCaptcha.a)} + ${ar(regCaptcha.b)}</b> ؟`;
+  }catch(e){regCaptcha=null;box.textContent='تعذّر تجهيز سؤال التحقق، حدّث الصفحة وحاول مرة أخرى.'}
+}
 let authTab='login';
 let pendingInfo=load('alawal-pending-account',null);
 function pendingBox(info){return `<div class="pendingbox">
@@ -1075,8 +1112,10 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
       <p class="small" style="margin:0 0 8px">فطين هيجهّز لك المنصة على قدّ مسارك، فتظهر لك موادك بس. وتقدر تغيّر مسارك بعدين من صفحة سجلك.</p>
       ${trackCards('rTrack',normStudyTrack(legacy.track))}
      </fieldset>
+     <label><span id="rCaptchaQ">جارٍ تجهيز سؤال التحقق...</span><input id="rCaptcha" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="اكتب الناتج"></label>
+     <input id="rWebsite" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
      <label class="uact"><input type="checkbox" id="rAgree"> أوافق على حفظ بياناتي ونتائجي لدى إدارة منصة الأول لمتابعة مستواي، ولا تظهر إلا للمشرف والمدربين.</label>
-     <p class="small">بعد إنشاء الحساب سترسل رمز تحقق من جوالك إلى واتساب مشرف المنصة، ويُفعَّل حسابك بعد مطابقة الرمز. إن كان لك نتائج سابقة في المنصة برقم الجوال نفسه فستُربط بحسابك.</p>
+     <p class="small">حسابك يُفعَّل فوراً وتبدأ الاختبارات مباشرة دون انتظار أحد. وبعد التسجيل تقدر اختيارياً توثّق رقم جوالك بإرسال رمز تحقق من جوالك إلى واتساب مشرف المنصة. إن كان لك نتائج سابقة في المنصة برقم الجوال نفسه فستُربط بحسابك.</p>
      <p class="small err" id="rErr" role="alert"></p>
      <button class="pri lgo" type="submit" id="rGo">إنشاء الحساب</button>
     </form>`}`;
@@ -1092,18 +1131,18 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
    <figure class="mascot"><img class="m" src="img/mascot.svg" alt="فطين، تميمة منصة الأول"><figcaption class="name">فطين</figcaption></figure>
   </div></section>
   <section class="band"><div class="wrap landing-grid">
-   <div class="card" id="startForm"><h2>حساب الطالب</h2><p class="small">الدخول إلى الاختبارات والتدريب بحساب طالب مفعَّل. تُحفظ بياناتك (الاسم والجوال والصف والمدينة) ونتائجك لدى إدارة منصة الأول لغرض واحد: متابعة مستواك وإرسال تقريرك لمدرب المادة، ولا تُشارك مع جهات خارجية ولا تظهر إلا للمشرف والمدربين. للاستفسار أو طلب حذف بياناتك تواصل مع <a href="${waContact()}" target="_blank" rel="noopener">مشرف المنصة عبر واتساب</a>.</p>
+   <div class="card" id="startForm"><h2>حساب الطالب</h2><p class="small">الدخول إلى الاختبارات والتدريب بحساب طالب يُفعَّل فوراً عند إنشائه. تُحفظ بياناتك (الاسم والجوال والصف والمدينة) ونتائجك لدى إدارة منصة الأول لغرض واحد: متابعة مستواك وإرسال تقريرك لمدرب المادة، ولا تُشارك مع جهات خارجية ولا تظهر إلا للمشرف والمدربين. للاستفسار أو طلب حذف بياناتك تواصل مع <a href="${waContact()}" target="_blank" rel="noopener">مشرف المنصة عبر واتساب</a>.</p>
    ${authCard}</div>
    <div>${teamBox(false)}${contactBox()}
    <details class="faq"><summary>هل المنصة مجانية؟</summary><p>نعم، الاختبارات والشروحات والأدوات متاحة للطلاب دون مقابل.</p></details>
-   <details class="faq"><summary>لماذا أحتاج حساباً وتفعيلاً عبر واتساب؟</summary><p>حتى تُحفظ نتائجك باسمك أنت، ولا يستطيع طالب آخر الحل باسمك أو استهلاك محاولاتك. ترسل رمز التحقق من جوالك مرة واحدة، فيفعّل المشرف أو مدرب حسابك.</p></details>
+   <details class="faq"><summary>لماذا أحتاج حساباً؟ وهل أنتظر التفعيل؟</summary><p>حتى تُحفظ نتائجك باسمك أنت، ولا يستطيع طالب آخر الحل باسمك أو استهلاك محاولاتك. حسابك يُفعَّل فوراً وتبدأ مباشرة، وتوثيق جوالك عبر واتساب خطوة اختيارية بعد التسجيل.</p></details>
    <details class="faq"><summary>كيف أعرف نقاط ضعفي؟</summary><p>بعد كل اختبار يظهر تقرير بالمهارات والوحدات التي تحتاج مراجعة، ويتراكم في «سجلي وتحليلي».</p></details>
    <details class="faq"><summary>هل أستطيع التدرب من الجوال؟</summary><p>نعم، المنصة مصممة للجوال والكمبيوتر، وإجاباتك محفوظة على جهازك إذا انقطع الاتصال.</p></details>
    <p class="small slink"><a href="#staff">دخول المشرفين والمدربين</a></p></div>
   </div></section>`;
   document.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>{authTab=b.dataset.auth;loginView();
     const f=$(authTab==='login'?'lUser':'rName');f&&f.focus()});
-  bindEyes();bindCityPicker('rCity');
+  bindEyes();bindCityPicker('rCity');if(authTab==='register'&&!pendingInfo)loadCaptcha();
   const pendBtn=$('pendLogin');
   if(pendBtn)pendBtn.onclick=()=>{pendingInfo=null;save('alawal-pending-account',null);authTab='login';loginView();$('lUser')&&$('lUser').focus()};
   const toReg=$('lToReg');if(toReg)toReg.onclick=e=>{e.preventDefault();authTab='register';loginView();$('rName').focus()};
@@ -1132,13 +1171,23 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
     if(!city)return fail('اختر المدينة من القائمة: اكتب أول حروفها ثم اخترها.','rCity');
     if(!track)return fail('اختر مسارك الدراسي: قدرات أو تحصيلي أو الاتنين مع بعض.');
     if(!$('rAgree').checked)return fail('وافق على حفظ بياناتك لدى إدارة المنصة لإنشاء الحساب.','rAgree');
+    if(!regCaptcha||!$('rCaptcha').value.trim())return fail('أجب عن سؤال التحقق الحسابي.','rCaptcha');
     b.disabled=true;b.textContent='جارٍ إنشاء الحساب...';er.textContent='';
-    try{const j=await api('studentRegister',{student:{name,username,password:pw,phone,grade,city,track}});
-      pendingInfo={name:j.name,username:j.username,phone:j.phone,code:j.code,linked:j.linked,previousTests:j.previousTests,track:j.track||studyTrackLabel(track)};
-      save('alawal-pending-account',pendingInfo);
-      DB.student={name:j.name,phone:j.phone,cls:j.grade,city:j.city,username:j.username,track:j.track||studyTrackLabel(track)};saveDB();
-      loginView();scrollTo(0,0)}
-    catch(x){er.textContent=x.message;b.disabled=false;b.textContent='إنشاء الحساب'}};
+    try{const j=await api('studentRegister',{student:{name,username,password:pw,phone,grade,city,track},
+        captchaId:regCaptcha.id,captchaAnswer:$('rCaptcha').value.trim(),website:$('rWebsite').value});
+      if(j.pending){
+        pendingInfo={name:j.name,username:j.username,phone:j.phone,code:j.code,linked:j.linked,previousTests:j.previousTests,track:j.track||studyTrackLabel(track)};
+        save('alawal-pending-account',pendingInfo);
+        DB.student={name:j.name,phone:j.phone,cls:j.grade,city:j.city,username:j.username,track:j.track||studyTrackLabel(track)};saveDB();
+        loginView();scrollTo(0,0);return}
+      /* تفعيل تلقائي: يدخل الطالب فوراً، وشاشة ترحيب فيها بدء الاختبارات وتوثيق اختياري */
+      applyStudentLogin(j);
+      modal(`<h3>أهلاً بك في منصة الأول يا ${esc(j.name)} 🎉</h3>
+       <p>تم إنشاء حسابك وتفعيله فوراً${j.linked?' ورُبطت به نتائجك السابقة'+(j.previousTests?' ('+ar(j.previousTests)+' اختباراً)':''):''}. تقدر تبدأ الاختبارات الآن دون انتظار أحد.</p>
+       <p class="small">خطوة اختيارية لتوثيق رقم جوالك: أرسل رمز التحقق <b dir="ltr">${esc(j.code||'')}</b> من جوالك إلى واتساب مشرف المنصة، فيظهر حسابك «موثّق». حسابك يعمل من الآن سواء وثّقته أم لا.</p>
+       <div class="row"><a class="btn wa" href="${verifyWaLink(j)}" target="_blank" rel="noopener">توثيق الجوال عبر واتساب (اختياري)</a></div>`,
+       [['ابدأ الاختبارات الآن','pri',()=>go('tests')]])}
+    catch(x){er.textContent=x.message;b.disabled=false;b.textContent='إنشاء الحساب';loadCaptcha()}};
 }
 function logoutView(){modal(`<h3>تسجيل الخروج</h3><p>ستنتهي جلسة حسابك ويُحذف اسمك ونتائجك المحلية من هذا الجهاز ليتمكن طالب آخر من الدخول. حسابك ونتائجك المرسلة محفوظة لدى إدارة المنصة، وستجد سجل نتائجك عند دخولك من جديد.</p>`,[['رجوع','',()=>history.back()],['تسجيل الخروج','pri',()=>{toSheet('تسجيل خروج');api('studentLogout').catch(()=>{});DB={student:{name:'',cls:'',phone:'',city:'',username:'',track:''},attempts:[],account:null,history:[],owner:''};saveDB();X=null;saveX();lastResult=null;recTr=null;save('alawal-pending-grade',null);go('login')}]]);if(!$('view').innerHTML.trim()||document.body.classList.contains('inlogin'))home()}
 
