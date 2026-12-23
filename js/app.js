@@ -175,7 +175,7 @@ const waLink=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent(reportText(t
 /* ================= المشرف والمدربون ================= */
 /* دخول المشرف والمدربين. التحقق من كلمة المرور يتم في سكربت Google (google-sheet/Code.gs)، ولا تُحفظ كلمات المرور في ملفات المنصة. */
 const STAFF_KEY='alawal-staff';
-let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null};
+let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null,live:null,bcastEdit:null};
 const staffS=()=>{try{const v=JSON.parse(sessionStorage.getItem(STAFF_KEY)||'null');return v&&v.token&&v.user&&v.user.name!=null?v:null}catch(e){return null}};
 const staffSave=s=>s?sessionStorage.setItem(STAFF_KEY,JSON.stringify(s)):sessionStorage.removeItem(STAFF_KEY);
 const isAdmin=()=>staffS()?.user?.role==='مشرف';
@@ -253,7 +253,7 @@ function staffLogin(){$('view').innerHTML=`<section class="login"><div class="lb
   $('sForm').onsubmit=async e=>{e.preventDefault();const u=$('sUser').value.trim(),p=$('sPass').value,er=$('sErr'),b=$('sGo');
     if(!u||!p){er.textContent='اكتب اسم المستخدم وكلمة المرور.';return}
     b.disabled=true;b.textContent='جارٍ التحقق...';er.textContent='';
-    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});paintHeader();SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null};staffView()}
+    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});paintHeader();SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null,live:null,bcastEdit:null};staffView()}
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='دخول'}};
   $('sUser').focus()}
 
@@ -261,12 +261,12 @@ function staffPanel(){const s=staffS(),u=s.user,adm=isAdmin();
   $('view').innerHTML=`<section class="band staff"><div class="wrap">
    <div class="shead"><div><h1>${adm?'لوحة المشرف':'لوحة المدرب'}</h1><p class="small">${esc(u.name)} (<span dir="ltr">${esc(u.username)}</span>)${adm?' · كل المواد':' · '+esc(u.tracks.join('، '))}</p></div>
     <div class="row"><button id="sPw">تغيير كلمة المرور</button><button id="sOut">خروج</button></div></div>
-   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="bank" class="${SF.tab==='bank'?'on':''}">بنك الأسئلة</button><button role="tab" data-tab="bld" class="${SF.tab==='bld'?'on':''}">بناء الاختبارات</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button><button role="tab" data-tab="stu" class="${SF.tab==='stu'?'on':''}">حسابات الطلاب${SF.stu&&SF.stu.students.some(x=>x.status==='بانتظار التفعيل')?' ('+ar(SF.stu.students.filter(x=>x.status==='بانتظار التفعيل').length)+' بانتظار التفعيل)':''}</button>${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
+   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="bank" class="${SF.tab==='bank'?'on':''}">بنك الأسئلة</button><button role="tab" data-tab="bld" class="${SF.tab==='bld'?'on':''}">بناء الاختبارات</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button><button role="tab" data-tab="live" class="${SF.tab==='live'?'on':''}">🔴 البث المباشر</button><button role="tab" data-tab="stu" class="${SF.tab==='stu'?'on':''}">حسابات الطلاب${SF.stu&&SF.stu.students.some(x=>x.status==='بانتظار التفعيل')?' ('+ar(SF.stu.students.filter(x=>x.status==='بانتظار التفعيل').length)+' بانتظار التفعيل)':''}</button>${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
    <div id="sBody"></div></div></section>`;
   $('sOut').onclick=async()=>{try{await api('logout')}catch(e){}staffSave(null);paintHeader();go('login')};
   $('sPw').onclick=passForm;
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;SF.bedit=null;SF.eedit=null;SF.stuEdit=null;staffPanel()});
-  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='vid')vidTab();else if(SF.tab==='bank')bankTab();else if(SF.tab==='bld')examsTab();else if(SF.tab==='stu')studentsTab();else resultsTab()}
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;SF.bedit=null;SF.eedit=null;SF.stuEdit=null;SF.bcastEdit=null;staffPanel()});
+  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='live')liveTab();else if(SF.tab==='vid')vidTab();else if(SF.tab==='bank')bankTab();else if(SF.tab==='bld')examsTab();else if(SF.tab==='stu')studentsTab();else resultsTab()}
 
 function staffErr(m){$('sBody').innerHTML=`<div class="card"><p class="err">${esc(m)}</p>${staffS()?'<button id="sRetry">إعادة المحاولة</button>':'<button id="sRe">تسجيل الدخول</button>'}</div>`;
   const a=$('sRetry'),b=$('sRe');if(a)a.onclick=()=>{SF.rows=SF.users=SF.stu=null;staffPanel()};if(b)b.onclick=()=>staffView()}
@@ -598,6 +598,7 @@ async function lessonsView(tr){const V=$('view');
   if(location.hash.slice(1)!==(tr?'l-'+tr:'lessons'))return;
   if(!tr){const n=t=>L.filter(l=>l.track===TRK[t].name).length;
     V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['الشروحات'])}<h2>الشروحات</h2><p class="small">فيديوهات شرح يرفعها مدربو المنصة. اختر المادة.</p>
+     ${rightsNote}
      ${myGroups().map(g=>`<h3 class="lsg">${GROUPS[g].name}</h3><div class="brs">${GROUPS[g].tracks.map(t=>`<a class="tcard lscard" href="#l-${t}"><img src="${TRK[t].logo}" alt="" width="44" height="44"><b>${TRK[t].subj}</b><span class="small">${n(t)?ar(n(t))+' درس':'لا توجد دروس بعد'}</span></a>`).join('')}</div>`).join('')}
     </div></section>`;return}
   const T=TRK[tr],LL=L.filter(l=>l.track===T.name),W=watched();
@@ -618,6 +619,201 @@ async function lessonsView(tr){const V=$('view');
   const pick=id=>{curLes=id;lessonsView(tr);requestAnimationFrame(()=>$('lsF')?.scrollIntoView({block:'center'}))};
   $('lsPrev').onclick=()=>pick(order[i-1].id);$('lsNext').onclick=()=>pick(order[i+1].id);
   V.querySelectorAll('[data-ls]').forEach(b=>b.onclick=()=>pick(b.dataset.ls))}
+
+
+/* ================= البث المباشر =================
+   البث على YouTube، والمنصة تعرض رابطه العام داخل مشغّل.
+   مفتاح البث لا يُكتب هنا أبداً؛ يبقى عند صاحب القناة في YouTube Studio أو OBS. */
+let LIVE=null,curLive=null,liveTick=null;
+const LIVE_STATUS={'مجدول':'قادم','مباشر الآن':'مباشر الآن','انتهى':'انتهى'};
+const subjCodeByName=name=>TRL.find(t=>TRK[t].name===name)||'';
+const liveWhen=iso=>{const d=new Date(iso);if(isNaN(d))return'';
+  try{return new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-arab',{timeZone:'Asia/Riyadh',weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'}).format(d)+' بتوقيت الرياض'}
+  catch(e){return dstr(d)}};
+const riyadhDay=ts=>{try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ts))}catch(e){return''}};
+const liveCountdown=iso=>{let ms=new Date(iso)-Date.now();if(isNaN(ms))return'';
+  if(ms<=0)return'يبدأ قريباً، حدّث الصفحة بعد قليل';
+  const s=Math.floor(ms/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),ss=s%60;
+  const unit=(n,one,two,few,many)=>ar(n)+' '+(n===1?one:n===2?two:n>=3&&n<=10?few:many);
+  const parts=[];if(d)parts.push(unit(d,'يوم','يومان','أيام','يوماً'));
+  if(h||d)parts.push(unit(h,'ساعة','ساعتان','ساعات','ساعة'));
+  parts.push(unit(m,'دقيقة','دقيقتان','دقائق','دقيقة'));
+  if(!d&&!h)parts.push(unit(ss,'ثانية','ثانيتان','ثوانٍ','ثانية'));
+  return'يبدأ بعد '+parts.join(' و')};
+async function getBroadcasts(force){
+  if(!force&&LIVE&&Date.now()-LIVE.t<60000)return LIVE.list;
+  const list=(await api('listBroadcasts')).broadcasts||[];
+  LIVE={t:Date.now(),list};return list}
+const rightsNote='<p class="small rightsnote">© 2026 منصة الأول للقدرات والتحصيلي — جميع الحقوق محفوظة. الشروحات وتسجيلات البث المباشر والمواد العلمية ملك للمنصة ومدربيها، ولا يجوز نسخها أو إعادة نشرها أو رفعها في مكان آخر دون إذن كتابي.</p>';
+const liveBadge=b=>b.status==='مباشر الآن'?'<span class="bdg livebdg"><i class="livedot"></i>مباشر الآن</span>'
+  :b.status==='انتهى'?'<span class="bdg">انتهى</span>':'<span class="bdg warn">قادم</span>';
+const liveMeta=b=>`${esc(b.subjectName||(TRK[b.subject]||{}).name||'')} · ${esc(b.track||'')} · ${esc(b.teacher||'')}<br>${esc(liveWhen(b.scheduledAt))}`;
+function liveCard(b,featured){
+  const vid=b.status==='انتهى'?(b.recordingVideo||b.video):b.video;
+  return `<article class="card livecard ${b.status==='مباشر الآن'?'islive':''}">
+   <div class="row" style="justify-content:space-between">${liveBadge(b)}<span class="small">${esc((TRK[b.subject]||{}).subj||'')}</span></div>
+   <h3>${esc(b.title)}</h3>
+   <p class="small">${liveMeta(b)}</p>
+   ${b.description?`<p>${esc(b.description)}</p>`:''}
+   ${b.status==='مجدول'?`<p class="livecount" data-count="${esc(b.scheduledAt)}">${esc(liveCountdown(b.scheduledAt))}</p>`:''}
+   ${featured&&vid?`<div class="vid ytfacade" data-yt="${esc(vid)}" data-title="${esc(b.title)}" style="background-image:url(https://i.ytimg.com/vi/${esc(vid)}/hqdefault.jpg)"><button type="button" class="ytplay" aria-label="تشغيل ${esc(b.title)}"><span>▶</span>${b.status==='مباشر الآن'?'شاهد البث الآن':b.status==='انتهى'?'شاهد التسجيل':'تشغيل'}</button></div>`:''}
+   <div class="row" style="margin-top:12px">
+    ${featured?'':`<button class="pri" data-livepick="${esc(b.id)}">${b.status==='انتهى'?'مشاهدة التسجيل':b.status==='مباشر الآن'?'ادخل البث':'عرض التفاصيل'}</button>`}
+    <a class="btn ${b.status==='مباشر الآن'?'gold':''}" href="${esc(b.status==='انتهى'?(b.recordingUrl||b.url):b.url)}" target="_blank" rel="noopener">${b.status==='انتهى'?'فتح التسجيل على YouTube':'فتح البث على YouTube'}</a>
+    ${b.status==='انتهى'&&TRK[b.subject]?`<a class="btn" href="#l-${esc(b.subject)}">دروس ${esc(TRK[b.subject].subj)}</a>`:''}
+   </div>
+   ${b.status!=='انتهى'?liveInteraction(b):''}
+  </article>`}
+const liveInteraction=b=>{
+  const mode=b.interaction||'دردشة كتابية';
+  if(mode==='مشاهدة فقط')return '<p class="small"><b>طريقة التفاعل: مشاهدة فقط.</b> الميكروفون والدردشة مغلقان في هذا البث، تابع الشرح ودوّن أسئلتك لما بعد الحصة.</p>';
+  const room=b.meetingUrl?`<a class="btn gold" href="${esc(b.meetingUrl)}" target="_blank" rel="noopener">${mode==='صوت بطلب إذن'?'دخول الغرفة التفاعلية':'دخول غرفة النقاش'}</a>`:'';
+  if(mode==='صوت بطلب إذن')return `<div class="liveinter"><p><b>طريقة التفاعل: صوت بطلب إذن.</b> ${esc(b.voiceNote||'ارفع يدك في غرفة الاجتماع وانتظر إذن المدرب قبل فتح الميكروفون.')}</p>
+    <p class="small">ادخل الغرفة باسمك الحقيقي وميكروفونك مغلق، والمدرب وحده يسمح لك بالكلام أو يغلق ميكروفونك.${b.chatEnabled?' ويمكنك أيضاً كتابة سؤالك في دردشة الغرفة أو YouTube.':''}</p>
+    <div class="row">${room}</div></div>`;
+  return `<div class="liveinter"><p><b>طريقة التفاعل: دردشة كتابية.</b> ${b.chatEnabled?'اكتب سؤالك في دردشة YouTube'+(b.meetingUrl?' أو غرفة النقاش':'')+' وسيرد عليك المدرب أثناء الحصة.':'الدردشة مغلقة في هذا البث.'}</p>
+   ${room?`<div class="row">${room}</div>`:''}</div>`};
+async function liveView(){
+  const V=$('view'),staffPreview=!!staffS()&&!studentOK();
+  V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['البث المباشر'])}<h2>🔴 البث المباشر</h2><p class="loading">جارٍ تحميل البثوث...</p></div></section>`;
+  let L;try{L=await getBroadcasts(true)}catch(e){
+    V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['البث المباشر'])}<h2>🔴 البث المباشر</h2><div class="card"><p class="err">${esc(e.message)}</p><button id="lvRe">إعادة المحاولة</button></div></div></section>`;
+    $('lvRe').onclick=liveView;return}
+  if(location.hash.slice(1)!=='live')return;
+  const now=L.filter(b=>b.status==='مباشر الآن'),up=L.filter(b=>b.status==='مجدول'),past=L.filter(b=>b.status==='انتهى');
+  const all=[...now,...up,...past];
+  if(!curLive||!all.some(b=>b.id===curLive))curLive=(now[0]||up[0]||past[0]||{}).id;
+  const feat=all.find(b=>b.id===curLive);
+  const sec=(title,list)=>list.length?`<h3 class="lsg">${title}</h3><div class="livegrid">${list.map(b=>liveCard(b,b.id===curLive)).join('')}</div>`:'';
+  V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['البث المباشر'])}
+   <h2>🔴 البث المباشر</h2>
+   <p class="small">حصص مباشرة مع مدربي المنصة عبر YouTube، بمشاركة شاشة وشرح تفاعلي. المواعيد بتوقيت الرياض، وبعد انتهاء البث يبقى التسجيل هنا وفي دروس المادة.</p>
+   ${staffPreview?'<div class="resume"><p>أنت في معاينة الطاقم: ترى بثوث موادك كما يراها الطالب.</p><a class="btn" href="#staff">الرجوع إلى لوحتي</a></div>':''}
+   ${feat?`<div class="livefeat">${liveCard(feat,true)}</div>`:''}
+   ${sec('مباشر الآن',now.filter(b=>b.id!==curLive))}
+   ${sec('البثوث القادمة',up.filter(b=>b.id!==curLive))}
+   ${sec('تسجيلات سابقة',past.filter(b=>b.id!==curLive))}
+   ${rightsNote}
+   ${!all.length?'<div class="card"><h3>لا توجد بثوث مجدولة بعد</h3><p>تابعنا قريباً، وستظهر مواعيد الحصص المباشرة هنا وفي الصفحة الرئيسية.</p><p><a class="btn" href="#lessons">شروحات الفيديو</a></p></div>':''}
+  </div></section>`;
+  V.querySelectorAll('.ytfacade').forEach(f=>{const play=()=>{f.classList.remove('ytfacade');f.removeAttribute('style');
+    f.innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${f.dataset.yt}?rel=0&modestbranding=1&playsinline=1&autoplay=1" title="${esc(f.dataset.title)}" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`};
+    f.onclick=play});
+  V.querySelectorAll('[data-livepick]').forEach(b=>b.onclick=()=>{curLive=b.dataset.livepick;liveView();requestAnimationFrame(()=>scrollTo(0,0))});
+  clearInterval(liveTick);
+  if(up.length)liveTick=setInterval(()=>{if(location.hash.slice(1)!=='live'){clearInterval(liveTick);return}
+    V.querySelectorAll('[data-count]').forEach(el=>el.textContent=liveCountdown(el.dataset.count))},1000);
+}
+/* شريط الرئيسية: يظهر عند بث جارٍ أو بث اليوم */
+async function fillLiveBanner(){
+  const box=$('liveBanner');if(!box)return;
+  try{const L=await getBroadcasts();
+    const now=L.find(b=>b.status==='مباشر الآن');
+    const today=L.find(b=>b.status==='مجدول'&&riyadhDay(b.scheduledAt)===riyadhDay(Date.now()));
+    const b=now||today;
+    const st=$('liveCardState');
+    if(st)st.textContent=now?'مباشر الآن: '+now.title:today?'اليوم: '+today.title+' · '+liveWhen(today.scheduledAt):'حصص مباشرة مع المدربين ومواعيدها وتسجيلاتها';
+    if(!b){box.innerHTML='';return}
+    box.innerHTML=`<div class="livebanner ${now?'islive':''}"><span>${now?'<i class="livedot"></i><b>مباشر الآن</b>':'<b>بث اليوم</b>'}</span>
+     <span>${esc(b.title)} · ${esc(b.subjectName||'')} · ${esc(b.teacher||'')}${now?'':' · '+esc(liveWhen(b.scheduledAt))}</span>
+     <a class="btn gold" href="#live">${now?'ادخل البث الآن':'التفاصيل والعدّاد'}</a></div>`;
+  }catch(e){box.innerHTML=''}
+}
+
+/* البث المباشر في لوحة المشرف والمدرب */
+const liveInputVal=iso=>{const d=new Date(iso);if(isNaN(d))return'';
+  const p={};try{new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+    .formatToParts(d).forEach(x=>p[x.type]=x.value)}catch(e){return''}
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`};
+async function liveTab(){
+  const B=$('sBody'),u=staffS().user;
+  const codes=isAdmin()?TRL:u.tracks.map(subjCodeByName).filter(Boolean);
+  if(!SF.live){B.innerHTML='<p class="loading">جارٍ تحميل البثوث...</p>';
+    try{SF.live=(await api('listBroadcasts')).broadcasts||[]}catch(e){return staffErr(e.message)}}
+  const L=SF.live;
+  B.innerHTML=`<div class="sfilter"><div><h3 style="margin:0">🔴 البث المباشر</h3>
+    <p class="small" style="margin:4px 0 0">أنشئ البث أولاً في YouTube Studio وانسخ رابطه العام، ثم ضعه هنا ليظهر للطلاب في صفحة «البث المباشر».</p></div>
+    <div class="row"><a class="btn" href="#live">معاينة صفحة الطالب</a><button class="pri" id="lvNew">إضافة بث</button></div></div>
+   <div class="card livewarn"><b>تنبيه مهم:</b> لا تضع مفتاح البث (Stream Key) في المنصة أو ترسله لأحد أبداً. المفتاح يبقى في YouTube Studio أو OBS عند صاحب القناة فقط، والمنصة تحتاج رابط البث العام أو معرف الفيديو فقط.</div>
+   <div class="card livecheck"><h3>قائمة تحكم المدرب قبل البث</h3>
+    <ul>
+     <li>في YouTube: فعّل الدردشة الكتابية أو أغلقها من إعدادات البث حسب طريقة التفاعل المختارة هنا، فصوت الطالب لا يعمل في YouTube.</li>
+     <li>في Zoom أو Meet أو Jitsi: فعّل غرفة الانتظار وكلمة مرور الاجتماع، واكتم صوت الجميع عند الدخول.</li>
+     <li>امنع المشاركين من فتح الميكروفون بأنفسهم، واسمح بالكلام لمن يرفع يده فقط، ثم أعد كتمه بعد سؤاله.</li>
+     <li>اسمح بالدردشة الكتابية أو أغلقها من إعدادات الاجتماع، واحذف أي مشارك يسيء أو يزعج الحصة.</li>
+     <li>لا تشارك مفتاح البث أو كلمة مرور الاجتماع علناً؛ رابط الغرفة هنا لا يظهر إلا للطالب المسجل في المسار المناسب.</li>
+     <li>لحفظ التسجيل على YouTube: من YouTube Studio ← الإعدادات ← البث، فعّل «تفعيل DVR» وأرشفة البث قبل البدء، ولا تحذف البث بعد انتهائه؛ يبقى التسجيل بنفس الرابط بعد معالجته.</li>
+     <li>بعد الانتهاء انتظر اكتمال معالجة التسجيل في YouTube، واختر خصوصيته: «عام» للانتشار أو «غير مدرج» لطلاب المنصة فقط، ثم غيّر الحالة هنا إلى «انتهى» واضغط «إضافة إلى الشروحات».</li>
+    </ul></div>
+   <div id="lvForm"></div>
+   ${L.length?`<div class="tscroll"><table class="stbl livestbl"><thead><tr><th>الحالة</th><th>عنوان البث</th><th>المادة</th><th>المسار</th><th>المدرب</th><th>الموعد</th><th>الرابط</th><th></th></tr></thead><tbody>
+    ${L.map(b=>`<tr><td>${liveBadge(b)}</td><td>${esc(b.title)}</td><td>${esc(b.subjectName)}</td><td>${esc(b.track)}</td><td>${esc(b.teacher)}</td>
+     <td>${esc(liveWhen(b.scheduledAt))}</td><td><a href="${esc(b.url)}" target="_blank" rel="noopener" dir="ltr">youtu.be/${esc(b.video)}</a></td>
+     <td>${b.status==='انتهى'?`<button class="sm" data-lvlesson="${esc(b.id)}">إضافة إلى الشروحات</button> `:''}<button class="sm" data-lve="${esc(b.id)}">تعديل</button> <button class="sm" data-lvd="${esc(b.id)}">حذف</button></td></tr>`).join('')}
+   </tbody></table></div>`:'<p>لا توجد بثوث بعد. اضغط «إضافة بث» لجدولة أول حصة مباشرة.</p>'}`;
+  $('lvNew').onclick=()=>{const d=new Date(Date.now()+86400000);
+    SF.bcastEdit={id:'',title:'',subject:codes[0]||'tahsili',track:'قدرات وتحصيلي',teacher:u.name,url:'',
+      scheduledAt:d.toISOString(),description:'',status:'مجدول',recordingUrl:'',interaction:'دردشة كتابية',meetingUrl:'',chatEnabled:true,voiceNote:''};liveForm(codes)};
+  B.querySelectorAll('[data-lve]').forEach(b=>b.onclick=()=>{const x=L.find(y=>y.id===b.dataset.lve);
+    SF.bcastEdit=Object.assign({},x);liveForm(codes)});
+  B.querySelectorAll('[data-lvd]').forEach(b=>b.onclick=()=>{const x=L.find(y=>y.id===b.dataset.lvd);
+    modal(`<h3>حذف البث</h3><p>سيُحذف «${esc(x.title)}» من صفحة البث المباشر. الفيديو نفسه يبقى على YouTube.</p>`,
+      [['رجوع'],['حذف','pri',async()=>{try{await api('deleteBroadcast',{id:x.id});SF.live=null;LIVE=null;liveTab()}
+        catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]])});
+  B.querySelectorAll('[data-lvlesson]').forEach(b=>b.onclick=async()=>{const x=L.find(y=>y.id===b.dataset.lvlesson);
+    b.disabled=true;b.textContent='جارٍ الإضافة...';
+    try{const j=await api('saveLesson',{lesson:{id:'',track:x.subjectName,unit:'تسجيلات البث المباشر',title:x.title,url:x.recordingUrl||x.url,order:999}});
+      SF.les=null;modal(`<h3>${j.duplicate?'التسجيل موجود أصلاً':'تمت الإضافة إلى الشروحات'}</h3><p>${j.duplicate?'هذا التسجيل مضاف من قبل إلى شروحات المادة، فلن يتكرر.':'أُضيف تسجيل «'+esc(x.title)+'» إلى شروحات '+esc(x.subjectName)+' في وحدة «تسجيلات البث المباشر»، ويشاهده الطلاب من صفحة الشروحات.'}</p>`,[['حسناً','pri']])}
+    catch(e){b.disabled=false;b.textContent='إضافة إلى الشروحات';modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}});
+  if(SF.bcastEdit)liveForm(codes);
+}
+function liveForm(codes){
+  const v=SF.bcastEdit,box=$('lvForm');if(!box)return;
+  box.innerHTML=`<form class="card ufm" id="lvF" novalidate><h3>${v.id?'تعديل بث':'إضافة بث مباشر'}</h3>
+   <div class="form">
+    <label>عنوان البث<input id="lvTitle" value="${esc(v.title)}" placeholder="مثال: مراجعة ليلة الاختبار، الأحياء"></label>
+    <label>المادة<select id="lvSub">${codes.map(c=>`<option value="${c}" ${c===v.subject?'selected':''}>${esc(TRK[c].name)}</option>`).join('')}</select></label>
+    <label>المسار<select id="lvTrack">${['قدرات','تحصيلي','قدرات وتحصيلي'].map(t=>`<option ${t===v.track?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label>المدرب<input id="lvTeacher" value="${esc(v.teacher)}"></label>
+    <label>رابط البث العام أو معرف الفيديو<input id="lvUrl" dir="ltr" value="${esc(v.url||'')}" placeholder="https://youtube.com/live/..."></label>
+    <label>تاريخ البث ووقته (بتوقيت الرياض)<input id="lvWhen" type="datetime-local" dir="ltr" value="${esc(liveInputVal(v.scheduledAt))}"></label>
+    <label>الحالة<select id="lvStatus">${Object.keys(LIVE_STATUS).map(s=>`<option value="${s}" ${s===v.status?'selected':''}>${LIVE_STATUS[s]}</option>`).join('')}</select></label>
+    <label>رابط التسجيل بعد الانتهاء (اختياري)<input id="lvRec" dir="ltr" value="${esc(v.recordingUrl||'')}" placeholder="اتركه فارغاً فيُستخدم رابط البث نفسه تسجيلاً"></label>
+    <label>طريقة التفاعل<select id="lvInter">${['مشاهدة فقط','دردشة كتابية','صوت بطلب إذن'].map(m=>`<option ${m===(v.interaction||'دردشة كتابية')?'selected':''}>${m}</option>`).join('')}</select></label>
+    <label>رابط الاجتماع التفاعلي (Zoom أو Meet أو Jitsi)<input id="lvMeet" dir="ltr" value="${esc(v.meetingUrl||'')}" placeholder="https://zoom.us/j/..."></label>
+    <label class="uact" style="align-self:end"><input type="checkbox" id="lvChat" ${v.chatEnabled===false?'':'checked'}> الدردشة الكتابية مفعّلة</label>
+    <label style="grid-column:1/-1">تعليمات طلب الصوت للطالب<textarea id="lvVoice" rows="2" placeholder="ارفع يدك في غرفة الاجتماع وانتظر إذن المدرب قبل فتح الميكروفون.">${esc(v.voiceNote||'')}</textarea></label>
+    <label style="grid-column:1/-1">وصف البث (اختياري)<textarea id="lvDesc" rows="3" placeholder="محاور الحصة وما يحتاجه الطالب قبلها">${esc(v.description||'')}</textarea></label>
+   </div>
+   <p class="small">عند بدء البث على YouTube غيّر الحالة هنا إلى «مباشر الآن»، وبعد انتهائه إلى «انتهى» فيبقى التسجيل للطلاب. المنصة تتحكم في ظهور رابط الغرفة للطالب، أما كتم الميكروفون وفتحه والدردشة فعلياً فيُضبط من YouTube وتطبيق الاجتماع. لا تضع مفتاح البث هنا أبداً.</p>
+   <p class="small err" id="lvErr" role="alert"></p>
+   <div class="row"><button type="button" id="lvCancel">إلغاء</button><button class="pri" type="submit" id="lvSave">حفظ</button></div></form>`;
+  $('lvCancel').onclick=()=>{SF.bcastEdit=null;box.innerHTML=''};
+  $('lvSub').onchange=e=>{const g=grpOf(e.target.value);
+    if($('lvTrack').value!=='قدرات وتحصيلي')$('lvTrack').value=g==='qudrat'?'قدرات':'تحصيلي'};
+  $('lvF').onsubmit=async e=>{e.preventDefault();const b=$('lvSave'),er=$('lvErr');
+    const when=$('lvWhen').value;
+    const broadcast={id:v.id,title:$('lvTitle').value.trim(),subject:$('lvSub').value,track:$('lvTrack').value,
+      teacher:$('lvTeacher').value.trim(),url:$('lvUrl').value.trim(),
+      scheduledAt:when?new Date(when+':00+03:00').toISOString():'',
+      description:$('lvDesc').value.trim(),status:$('lvStatus').value,recordingUrl:$('lvRec').value.trim(),
+      interaction:$('lvInter').value,meetingUrl:$('lvMeet').value.trim(),chatEnabled:$('lvChat').checked,
+      voiceNote:$('lvVoice').value.trim()};
+    if(!broadcast.title){er.textContent='اكتب عنوان البث.';return}
+    if(/rtmp|stream[\s_-]*key|مفتاح البث/i.test(broadcast.url+' '+broadcast.recordingUrl)){
+      er.textContent='لا تضع مفتاح البث (Stream Key) في المنصة أبداً. ضع رابط البث العام فقط.';return}
+    if(!ytId(broadcast.url)){er.textContent='رابط البث لا يبدو رابط YouTube صحيحاً. انسخ الرابط العام من YouTube Studio.';return}
+    if(broadcast.recordingUrl&&!ytId(broadcast.recordingUrl)){er.textContent='رابط التسجيل لا يبدو رابط YouTube صحيحاً.';return}
+    if(!when){er.textContent='حدد تاريخ البث ووقته بتوقيت الرياض.';return}
+    if(broadcast.interaction==='صوت بطلب إذن'&&!broadcast.meetingUrl){
+      er.textContent='وضع «صوت بطلب إذن» يحتاج رابط اجتماع Zoom أو Google Meet أو Jitsi، لأن صوت الطالب لا يعمل في YouTube.';return}
+    if(broadcast.meetingUrl&&!/^https:\/\/(?:[A-Za-z0-9-]+\.)*(?:zoom\.us|jit\.si)\//.test(broadcast.meetingUrl)&&!/^https:\/\/meet\.google\.com\//.test(broadcast.meetingUrl)){
+      er.textContent='رابط الاجتماع يجب أن يكون رابطاً آمناً (https) من Zoom أو Google Meet أو Jitsi.';return}
+    b.disabled=true;b.textContent='جارٍ الحفظ...';er.textContent='';
+    try{await api('saveBroadcast',{broadcast});SF.bcastEdit=null;SF.live=null;LIVE=null;liveTab()}
+    catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
+  box.scrollIntoView({block:'nearest'});$('lvTitle').focus();
+}
 
 
 /* ================= بنك الأسئلة ================= */
@@ -1069,12 +1265,12 @@ function studentPassView(){
 }
 
 /* ================= التوجيه ================= */
-const VIEWS={staff:staffView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
+const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 /* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
 const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
 function route(){paintHeader();let h=location.hash.slice(1)||'home';
-  if(h==='staff'){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
+  if(h==='staff'||(h==='live'&&staffS())){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
   else if(studentOK()&&DB.account.mustChange&&h!=='spass'&&h!=='logout'){if(location.hash!=='#spass'){history.replaceState(null,'','#spass')}h='spass'}
   else if(studentOK()&&h==='login')h='home';
   if(h==='exam'&&!X)h='home';if(h==='result'&&!lastResult&&!DB.attempts.length)h='home';
@@ -1086,7 +1282,7 @@ function route(){paintHeader();let h=location.hash.slice(1)||'home';
   $('nav').hidden=h==='login'||h==='staff'||h==='spass';$('xbar').hidden=h!=='exam';
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'||h==='bank'?'tests':h)));
   const fab=$('fab');if(fab)fab.href=waContact(h==='track'?arg:null);
-  clearInterval(tick);VIEWS[h](arg);
+  clearInterval(tick);clearInterval(liveTick);VIEWS[h](arg);
   if(sec)requestAnimationFrame(()=>$(sec+'-s')?.scrollIntoView());else if(h!=='exam')scrollTo(0,0)}
 addEventListener('hashchange',route);
 const go=h=>{if(location.hash==='#'+h)route();else location.hash=h};
@@ -1128,10 +1324,10 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
    <div>
     <span class="chip">منصة مجانية للتدريب والمحاكاة</span>
     <h1>منصة الأول للقدرات والتحصيلي</h1>
-    <p class="lead">اختبارات محاكية بوقت حقيقي وشاشة تحاكي الاختبار المحوسب، مع شرح لكل سؤال وتقرير بنقاط قوتك وضعفك بعد كل اختبار.</p>
+    <p class="lead">اختبارات محاكية بوقت حقيقي وشاشة تحاكي الاختبار المحوسب، مع شرح لكل سؤال وبث مباشر مع المدربين وتسجيلات محفوظة وتقرير بنقاط قوتك وضعفك بعد كل اختبار.</p>
     <div class="landing-stats"><div><b>${ar(totalTests)}</b><span>اختباراً محاكياً</span></div><div><b>${ar(totalQ)}</b><span>سؤالاً بالشرح</span></div><div><b>${ar(6)}</b><span>مواد: كمي ولفظي ورياضيات وأحياء وكيمياء وفيزياء</span></div></div>
     <div class="grps">${GL.map(g=>grpCard(g).replace('href="#g-'+g+'"','href="#startForm"')).join('')}</div>
-    <ul class="landing-points"><li>تصحيح فوري من الخادم ومراجعة إجابات بالشرح</li><li>سجل وتحليل أداء حسب المهارة والوحدة</li><li>شروحات فيديو وأدوات: قوانين ومسودة ومراجعة ليلة الاختبار</li></ul>
+    <ul class="landing-points"><li>تصحيح فوري من الخادم ومراجعة إجابات بالشرح</li><li>سجل وتحليل أداء حسب المهارة والوحدة</li><li>شروحات فيديو وبث مباشر تفاعلي مع المدربين، وتسجيلات الحصص محفوظة للمراجعة</li><li>أدوات: قوانين ومسودة ومراجعة ليلة الاختبار</li></ul>
    </div>
    <figure class="mascot"><img class="m" src="img/mascot.svg" alt="فطين، تميمة منصة الأول"><figcaption class="name">فطين</figcaption></figure>
   </div></section>
@@ -1234,6 +1430,8 @@ function home(){const s=stats(),nm=DB.student.name;
  </div>
 </section>
 <section class="band"><div class="wrap">
+ <div id="liveBanner"></div>
+ <a class="livehomecard" href="#live"><span class="livehomecard-ic">🔴</span><span><b>البث المباشر</b><small id="liveCardState">حصص مباشرة مع المدربين ومواعيدها وتسجيلاتها</small></span><span class="btn gold">صفحة البث</span></a>
  <div class="row" style="justify-content:space-between"><h2>أهلاً ${esc(nm)}</h2><span class="small"><span dir="ltr">${esc(DB.student.username||'')}</span> · ${esc(DB.student.cls||'')}${DB.student.city?' · '+esc(DB.student.city):''} · <a href="#logout">ليس أنت؟ تسجيل الخروج</a></span></div>
  ${s?`<div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div><div class="stat"><b style="font-size:20px">${s.weak[0]?esc(s.weak[0].k):'لا يوجد بعد'}</b><span>أضعف مهارة أو وحدة حالياً</span></div></div>`:'<p>ابدأ باختيار القسم من الأعلى.</p>'}
 </div></section>
@@ -1241,7 +1439,7 @@ function home(){const s=stats(),nm=DB.student.name;
  <h2>أدوات الطالب</h2>
  <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record']].filter(([, , ,h])=>h==='record'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
 </div></section>`;
-  $('hResume')&&($('hResume').onclick=()=>go('exam'));
+  $('hResume')&&($('hResume').onclick=()=>go('exam'));fillLiveBanner();
 }
 const crumbs=(...p)=>`<nav class="crumbs"><a href="#home">الرئيسية</a>${p.map(([t,h])=>` <span aria-hidden="true">‹</span> ${h?`<a href="${h}">${t}</a>`:`<span>${t}</span>`}`).join('')}</nav>`;
 function groupView(g){const G=GROUPS[g];
