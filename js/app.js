@@ -583,9 +583,14 @@ function lessonForm(){const v=SF.ledit,box=$('vForm');
 /* ================= الشروحات (صفحة الطالب) ================= */
 const ytId=u=>{u=String(u||'').trim();if(/^[A-Za-z0-9_-]{11}$/.test(u))return u;const m=u.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);return m?m[1]:''};
 let LES=load('alawal-lessons',null),curLes=null;
-async function getLessons(force){if(!force&&LES&&Date.now()-LES.t<5*60000)return LES.list;
-  try{const l=(await api('lessons')).lessons;LES={t:Date.now(),list:l};save('alawal-lessons',LES);return l}
-  catch(e){if(LES)return LES.list;throw e}}
+/* دروس أساسية ثابتة في المنصة، وتندمج مع الدروس التي يضيفها المدربون من اللوحة دون تكرار */
+const BASE_LESSONS=[{id:'bio-diversity-life',track:TRK.tahsili.name,unit:'مقدمة في علم الأحياء',title:'الأحياء التحصيلي | دراسة تنوع الحياة',video:'cN2WzVOlNxQ',order:1,by:'أ. ياسر شحاتة'}];
+const mergeLessons=list=>{const seen=new Set(),all=[];
+  for(const l of [...BASE_LESSONS,...(Array.isArray(list)?list:[])]){const v=ytId(l.video||l.url);if(!v||seen.has(v))continue;seen.add(v);all.push({...l,video:v})}
+  return all.sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0))};
+async function getLessons(force){if(!force&&LES&&Date.now()-LES.t<5*60000)return mergeLessons(LES.list);
+  try{const l=(await api('lessons')).lessons;LES={t:Date.now(),list:l};save('alawal-lessons',LES);return mergeLessons(l)}
+  catch(e){return mergeLessons(LES?LES.list:[])}}
 const watched=()=>load('alawal-watched',{});
 async function lessonsView(tr){const V=$('view');
   V.innerHTML=`<section class="band"><div class="wrap">${tr?crumbs(['الشروحات','#lessons'],[TRK[tr].subj]):crumbs(['الشروحات'])}<p class="loading">جارٍ تحميل الشروحات...</p></div></section>`;
@@ -603,7 +608,7 @@ async function lessonsView(tr){const V=$('view');
    <div class="trhead"><img src="${T.logo}" alt="" width="56" height="56"><div><h2>شروحات ${T.subj}</h2><p class="small">${LL.length?ar(LL.length)+' درس · '+`<a href="#t-${tr}">اختبارات ${T.subj}</a>`:'لم تُضف دروس لهذه المادة بعد. تابعنا قريباً.'}</p></div></div>
    ${cur?`<div class="lsbox"><div class="lsplay"><div class="vid"><iframe id="lsF" src="https://www.youtube-nocookie.com/embed/${esc(cur.video)}?rel=0&modestbranding=1&playsinline=1" title="${esc(cur.title)}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
      <h3 id="lsT">${esc(cur.title)}</h3><p class="small">${cur.unit?esc(cur.unit)+' · ':''}${cur.by?'شرح '+esc(cur.by):''}</p>
-     <div class="row"><button id="lsPrev">الدرس السابق</button><button class="pri" id="lsNext">الدرس التالي</button></div></div>
+     <div class="row"><button id="lsPrev">الدرس السابق</button><button class="pri" id="lsNext">الدرس التالي</button><a class="btn lsopen" href="https://youtu.be/${esc(cur.video)}" target="_blank" rel="noopener">فتح الدرس على YouTube</a></div></div>
     <ol class="lslist">${units.map(u=>`${u?`<li class="lsu">${esc(u)}</li>`:''}${LL.filter(l=>l.unit===u).map(l=>`<li><button data-ls="${esc(l.id)}" class="${l.id===curLes?'on':''}">${esc(l.title)}${W[l.id]?' <small>(شاهدته)</small>':''}</button></li>`).join('')}`).join('')}</ol></div>`:''}
   </div></section>`;
   if(!cur)return;
