@@ -581,7 +581,7 @@ function lessonForm(){const v=SF.ledit,box=$('vForm');
   box.scrollIntoView({block:'nearest'});$('lTitle').focus()}
 
 /* ================= الشروحات (صفحة الطالب) ================= */
-const ytId=u=>{u=String(u||'').trim();if(/^[A-Za-z0-9_-]{11}$/.test(u))return u;const m=u.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);return m?m[1]:''};
+const ytId=u=>{u=String(u||'').trim();if(/^[A-Za-z0-9_-]{11}$/.test(u))return u;const m=u.match(/(?:(?:studio\.|m\.|music\.|www\.)?youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|video\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);return m?m[1]:''};
 let LES=load('alawal-lessons',null),curLes=null;
 /* دروس أساسية ثابتة في المنصة، وتندمج مع الدروس التي يضيفها المدربون من اللوحة دون تكرار */
 const BASE_LESSONS=[{id:'bio-diversity-life',track:TRK.tahsili.name,unit:'مقدمة في علم الأحياء',title:'الأحياء التحصيلي | دراسة تنوع الحياة',video:'cN2WzVOlNxQ',order:1,by:'أ. ياسر شحاتة'}];
@@ -786,32 +786,38 @@ function liveForm(codes){
     <label style="grid-column:1/-1">وصف البث (اختياري)<textarea id="lvDesc" rows="3" placeholder="محاور الحصة وما يحتاجه الطالب قبلها">${esc(v.description||'')}</textarea></label>
    </div>
    <p class="small">عند بدء البث على YouTube غيّر الحالة هنا إلى «مباشر الآن»، وبعد انتهائه إلى «انتهى» فيبقى التسجيل للطلاب. المنصة تتحكم في ظهور رابط الغرفة للطالب، أما كتم الميكروفون وفتحه والدردشة فعلياً فيُضبط من YouTube وتطبيق الاجتماع. لا تضع مفتاح البث هنا أبداً.</p>
-   <p class="small err" id="lvErr" role="alert"></p>
+   <div class="err lvbigerr" id="lvErr" role="alert" hidden></div>
    <div class="row"><button type="button" id="lvCancel">إلغاء</button><button class="pri" type="submit" id="lvSave">حفظ</button></div></form>`;
   $('lvCancel').onclick=()=>{SF.bcastEdit=null;box.innerHTML=''};
   $('lvSub').onchange=e=>{const g=grpOf(e.target.value);
     if($('lvTrack').value!=='قدرات وتحصيلي')$('lvTrack').value=g==='qudrat'?'قدرات':'تحصيلي'};
   $('lvF').onsubmit=async e=>{e.preventDefault();const b=$('lvSave'),er=$('lvErr');
+    const fail=msg=>{er.hidden=false;er.textContent='⚠ لم يُحفظ البث: '+msg;b.disabled=false;b.textContent='حفظ';
+      er.scrollIntoView({block:'center',behavior:'smooth'});
+      modal(`<h3>⚠ لم يُحفظ البث</h3><p class="err" style="font-size:1.05rem">${esc(msg)}</p>`,[['حسناً، سأصححها','pri']])};
+    try{
     const when=$('lvWhen').value;
+    const whenIso=when?new Date(when.length===16?when+':00+03:00':when+'+03:00').toISOString():'';
     const broadcast={id:v.id,title:$('lvTitle').value.trim(),subject:$('lvSub').value,track:$('lvTrack').value,
       teacher:$('lvTeacher').value.trim(),url:$('lvUrl').value.trim(),
-      scheduledAt:when?new Date(when+':00+03:00').toISOString():'',
+      scheduledAt:whenIso,
       description:$('lvDesc').value.trim(),status:$('lvStatus').value,recordingUrl:$('lvRec').value.trim(),
       interaction:$('lvInter').value,meetingUrl:$('lvMeet').value.trim(),chatEnabled:$('lvChat').checked,
       voiceNote:$('lvVoice').value.trim()};
-    if(!broadcast.title){er.textContent='اكتب عنوان البث.';return}
-    if(/rtmp|stream[\s_-]*key|مفتاح البث/i.test(broadcast.url+' '+broadcast.recordingUrl)){
-      er.textContent='لا تضع مفتاح البث (Stream Key) في المنصة أبداً. ضع رابط البث العام فقط.';return}
-    if(!ytId(broadcast.url)){er.textContent='رابط البث لا يبدو رابط YouTube صحيحاً. انسخ الرابط العام من YouTube Studio.';return}
-    if(broadcast.recordingUrl&&!ytId(broadcast.recordingUrl)){er.textContent='رابط التسجيل لا يبدو رابط YouTube صحيحاً.';return}
-    if(!when){er.textContent='حدد تاريخ البث ووقته بتوقيت الرياض.';return}
-    if(broadcast.interaction==='صوت بطلب إذن'&&!broadcast.meetingUrl){
-      er.textContent='وضع «صوت بطلب إذن» يحتاج رابط اجتماع Zoom أو Google Meet أو Jitsi، لأن صوت الطالب لا يعمل في YouTube.';return}
-    if(broadcast.meetingUrl&&!/^https:\/\/(?:[A-Za-z0-9-]+\.)*(?:zoom\.us|jit\.si)\//.test(broadcast.meetingUrl)&&!/^https:\/\/meet\.google\.com\//.test(broadcast.meetingUrl)){
-      er.textContent='رابط الاجتماع يجب أن يكون رابطاً آمناً (https) من Zoom أو Google Meet أو Jitsi.';return}
-    b.disabled=true;b.textContent='جارٍ الحفظ...';er.textContent='';
-    try{await api('saveBroadcast',{broadcast});SF.bcastEdit=null;SF.live=null;LIVE=null;liveTab()}
-    catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
+    if(!broadcast.title)return fail('اكتب عنوان البث.');
+    if(/rtmp|stream[\s_-]*key|مفتاح البث/i.test(broadcast.url+' '+broadcast.recordingUrl))
+      return fail('الذي وضعته عنوان RTMP أو مفتاح بث، وهذا لا يوضع في المنصة أبداً. ضع رابط البث العام من زر «مشاركة» في YouTube، وشكله youtube.com/live/... أو youtu.be/...');
+    if(!ytId(broadcast.url))return fail('رابط البث لا يبدو رابط YouTube صحيحاً. انسخ الرابط العام من زر «مشاركة» في YouTube Studio، ولا تنسخ عنوان RTMP ولا مفتاح البث.');
+    if(broadcast.recordingUrl&&!ytId(broadcast.recordingUrl))return fail('رابط التسجيل لا يبدو رابط YouTube صحيحاً.');
+    if(!when)return fail('حدد تاريخ البث ووقته بتوقيت الرياض.');
+    if(broadcast.interaction==='صوت بطلب إذن'&&!broadcast.meetingUrl)
+      return fail('وضع «صوت بطلب إذن» يحتاج رابط اجتماع Zoom أو Google Meet أو Jitsi، لأن صوت الطالب لا يعمل في YouTube.');
+    if(broadcast.meetingUrl&&!/^https:\/\/(?:[A-Za-z0-9-]+\.)*(?:zoom\.us|jit\.si)\//.test(broadcast.meetingUrl)&&!/^https:\/\/meet\.google\.com\//.test(broadcast.meetingUrl))
+      return fail('رابط الاجتماع يجب أن يكون رابطاً آمناً (https) من Zoom أو Google Meet أو Jitsi.');
+    b.disabled=true;b.textContent='جارٍ الحفظ...';er.hidden=true;er.textContent='';
+    await api('saveBroadcast',{broadcast});SF.bcastEdit=null;SF.live=null;LIVE=null;await liveTab();
+    modal(`<h3>✅ تم حفظ البث</h3><p>حُفظ «${esc(broadcast.title)}» وسيظهر للطلاب في صفحة البث المباشر حسب حالته وموعدِه.</p>`,[['حسناً','pri']]);
+    }catch(x){fail(x.message||'حدث خطأ غير متوقع أثناء الحفظ.')}};
   box.scrollIntoView({block:'nearest'});$('lvTitle').focus();
 }
 
