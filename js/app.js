@@ -1578,7 +1578,9 @@ async function examsTab(){const B=$('sBody');
     try{const[bank,ex]=await Promise.all([SF.bank?Promise.resolve(SF.bank):api('bankList'),SF.exams?Promise.resolve({exams:SF.exams}):api('examListStaff')]);
       SF.bank=bank;SF.exams=ex.exams||[]}catch(e){return staffErr(e.message)}}
   const L=SF.exams;
-  B.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><p class="small" style="margin:0">تُسحب أسئلة الاختبار من البنك عند بدء كل طالب، وتُخلط خيارات كل سؤال. الاختبار المفتوح يظهر للطلاب في صفحة الاختبارات وصفحة المادة.</p>
+  const ready=TESTS.filter(t=>!String(t.id).startsWith('bank:'));
+  B.innerHTML=`<div class="card" style="margin-bottom:14px"><h3>الاختبارات الجاهزة في المنصة: ${ar(ready.length)} اختباراً</h3><p class="small">هذه الصفحة لإنشاء اختبارات إضافية مولّدة من بنك الأسئلة فقط، وليست قائمة الاختبارات الجاهزة. الاختبارات الجاهزة تظهر للطالب من صفحة «الاختبارات» ثم اختيار المادة.</p><a class="btn pri" href="#tests">عرض الاختبارات الجاهزة</a></div>
+   <div class="row" style="justify-content:space-between;margin-bottom:12px"><p class="small" style="margin:0">تُسحب أسئلة الاختبار من البنك عند بدء كل طالب، وتُخلط خيارات كل سؤال. الاختبار المفتوح يظهر للطلاب في صفحة الاختبارات وصفحة المادة.</p>
     <button class="pri" id="exNew">اختبار جديد</button></div>
    <div id="exForm"></div>
    ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>العنوان</th><th>المادة</th><th>الأسئلة</th><th>المهارات</th><th>المدة</th><th>المحاولات</th><th>الوصول</th><th>الحالة</th><th>المتاح في البنك</th><th>أنشأه</th><th></th></tr></thead><tbody>
@@ -1587,7 +1589,7 @@ async function examsTab(){const B=$('sBody');
      <td>${accessBadge(e.access)}</td><td>${e.open?'<span class="bdg ok">مفتوح</span>':'<span class="bdg">مغلق</span>'}${e.review?'':' <span class="bdg warn">دون مراجعة</span>'}</td><td>${ar(e.available!=null?e.available:availCount(e.subject,e.skills))}</td>
      <td>${e.mine?'أنا':esc(e.byName||e.by||'زميل')}</td>
      <td>${(e.mine||isAdmin())?`<button class="sm" data-exe="${esc(e.id)}">تعديل</button> <button class="sm" data-ext="${esc(e.id)}">${e.open?'إغلاق':'فتح'}</button> <button class="sm" data-exd="${esc(e.id)}">حذف</button>`:''}</td></tr>`).join('')}
-    </tbody></table></div>`:'<p>لا توجد اختبارات من البنك بعد. أنشئ أول اختبار منها.</p>'}
+    </tbody></table></div>`:'<p>لا توجد اختبارات مولّدة من البنك بعد. هذا لا يؤثر على الاختبارات الجاهزة الظاهرة للطلاب، ويمكنك إنشاء اختبار بنك إضافي من زر «اختبار جديد».</p>'}
    <div class="card" style="margin-top:18px"><h3>تحليل بنود الاختبار وإتقان المهارات</h3>
     <div class="sfilter"><label>الاختبار<select id="repExam"><option value="">كل اختبارات البنك</option>${L.map(e=>`<option value="${esc(e.id)}" ${String(SF.repExam||'')===String(e.id)?'selected':''}>${esc(e.title)} (${esc(subjName(e.subject))})</option>`).join('')}</select></label>
     <div class="row"><button class="pri" id="repGo">عرض التقرير</button><button id="repPrint" ${SF.report?'':'disabled'}>طباعة التقرير</button></div></div>
