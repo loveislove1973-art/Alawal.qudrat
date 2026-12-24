@@ -1,7 +1,7 @@
 /* منصة سلسلة الأول: القدرات والتحصيلي، منطق التطبيق */
 {
 /* ================= إعدادات ================= */
-const CFG={sheetUrl:'https://script.google.com/macros/s/AKfycbwgIGdOcNeD1RtTaAiK6UKmN9WLf9vuu7BNCGcwOAoNDebQxm3LIPsHbkgoorZms-_B/exec',whatsapp:'966566379404',author:'أ. السعيد محمد عبدالعزيز البيلي',authorRole:'مشرف القدرات والتحصيل الدراسي بمدارس أجيال الحديثة، المدينة المنورة',authorTitle:'مؤسس المنصة ومشرفها العام',bioAuthor:'أ. ياسر شحاتة',chemAuthor:'أ. أحمد الدكروري',verbalAuthor:'د. عصام قرني',physAuthor:'أ. أحمد الدكروري',mathDir:'rtl',dev:'م. فاتن السعيد البيلي',
+const CFG={sheetUrl:'https://script.google.com/macros/s/AKfycbx2diTRwTvZwr9ch4YwN7_RvpFgOHeyH15pQeIN5IhtGhpTavcYp-KAS9MHngTQTfh8/exec',whatsapp:'966566379404',author:'أ. السعيد محمد عبدالعزيز البيلي',authorRole:'مشرف القدرات والتحصيل الدراسي بمدارس أجيال الحديثة، المدينة المنورة',authorTitle:'مؤسس المنصة ومشرفها العام',bioAuthor:'أ. ياسر شحاتة',chemAuthor:'أ. أحمد الدكروري',verbalAuthor:'د. عصام قرني',physAuthor:'أ. أحمد الدكروري',mathDir:'rtl',dev:'م. فاتن السعيد البيلي',
  /* رقم واتساب لكل مادة، وما ليس له رقم يذهب إلى مشرف المنصة. tphys محجوز للفيزياء عند إضافتها */
  phones:{tahsili:'966550128799',tchem:'966541513779',tphys:'966541513779',qverbal:'966598960882'}};
 /* الأقسام في الصفحة الرئيسية، ولكل قسم فروعه */
