@@ -379,6 +379,154 @@ function contentGuard(on){if(on===contentGuardOn)return;contentGuardOn=on;
     document.addEventListener('keydown',keys,true);document.body.classList.add('content-protected');contentGuard._h={block,keys}}
   else if(contentGuard._h){['contextmenu','copy','cut','selectstart','dragstart'].forEach(ev=>document.removeEventListener(ev,contentGuard._h.block,true));
     document.removeEventListener('keydown',contentGuard._h.keys,true);document.body.classList.remove('content-protected');contentGuard._h=null}}
+
+/* ================= أخبار المنصة والإعلانات =================
+   بانر جذاب في الرئيسية وصفحة أخبار وشارة غير مقروء ونافذة مرة واحدة
+   لكل خبر مهم. التنبيه داخل المنصة فقط، وليس Push خارجياً. */
+let NEWS=null,newsAsked=false,newsPopupShown=false;
+const NEWS_TYPES={'خبر':['📰','news'],'تحديث':['✨','update'],'عرض':['🎁','offer'],'بث مباشر':['🔴','live']};
+const newsLocalRead=()=>load('alawal-news-read-'+((DB.student&&DB.student.username)||'guest'),{});
+const newsMarkLocal=id=>{const m=newsLocalRead();m[id]=Date.now();save('alawal-news-read-'+((DB.student&&DB.student.username)||'guest'),m)};
+function paintNewsBadge(){
+  const b=$('newsBadge');if(!b)return;
+  const n=NEWS?NEWS.filter(a=>!a.read).length:0;
+  b.hidden=!n;b.textContent=n?ar(n):'';b.setAttribute('aria-label',n?ar(n)+' أخبار غير مقروءة':'');
+}
+async function getNews(force){
+  if(!force&&NEWS)return NEWS;
+  try{const j=await api('announcements');NEWS=(j.announcements||[]).map(a=>({...a,read:!!a.read||!!newsLocalRead()[a.id]}))}
+  catch(e){NEWS=NEWS||[]}
+  paintNewsBadge();return NEWS;
+}
+async function markNewsRead(id){
+  newsMarkLocal(id);if(NEWS)NEWS.forEach(a=>{if(!id||a.id===id)a.read=true});paintNewsBadge();
+  if(studentOK()){try{await api('announcementRead',id?{id}:{all:true})}catch(e){}}
+}
+const newsDate=v=>v?dstr(new Date(v).getTime()):'';
+function newsCountdown(a){
+  if(a.type!=='بث مباشر'||!a.publishAt)return'';
+  const ms=new Date(a.publishAt).getTime()-Date.now();
+  if(ms<=0)return'<span class="newslivepulse">● مباشر الآن أو بدأ</span>';
+  const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000);
+  return `<span class="newscount">يبدأ بعد ${h?ar(h)+' ساعة و':''}${ar(m)} دقيقة</span>`;
+}
+function newsCard(a,banner){
+  const [icon,cls]=NEWS_TYPES[a.type]||NEWS_TYPES['خبر'];
+  return `<article class="newscard ${cls} ${a.read?'read':'unread'} ${banner?'newsbanner':''}">
+   ${a.image?`<img class="newsimg" src="${esc(a.image)}" alt="" loading="lazy" onerror="this.remove()">`:banner?'<img class="newsmascot" src="img/mascot.svg" alt="فطين">':''}
+   <div class="newsbody">
+    <div class="row newsmeta"><span class="bdg newstype">${icon} ${esc(a.type)}</span>${a.pinned?'<span class="bdg warn">📌 مثبت</span>':''}${a.read?'':'<span class="bdg bad">جديد</span>'}<span class="small">${newsDate(a.publishAt||a.createdAt)}</span>${newsCountdown(a)}</div>
+    <h3>${esc(a.title)}</h3><p>${esc(a.body).replace(/\n/g,'<br>')}</p>
+    <div class="row">${a.link?`<a class="btn gold" href="${esc(a.link)}" ${a.link.startsWith('http')?'target="_blank" rel="noopener"':''} data-news-open="${esc(a.id)}">${esc(a.cta||'اعرف التفاصيل')}</a>`:''}
+    ${banner?'<a class="btn" href="#news">كل أخبار المنصة</a>':''}
+    ${a.read?'':`<button type="button" data-news-read="${esc(a.id)}">تمت القراءة</button>`}</div>
+   </div></article>`;
+}
+function bindNewsCards(scope,rerender){
+  (scope||document).querySelectorAll('[data-news-read]').forEach(b=>b.onclick=async()=>{await markNewsRead(b.dataset.newsRead);if(rerender)rerender();else fillNewsBanner()});
+  (scope||document).querySelectorAll('[data-news-open]').forEach(a=>a.onclick=()=>markNewsRead(a.dataset.newsOpen));
+}
+async function fillNewsBanner(){
+  const box=$('newsBanner');if(!box)return;
+  const list=await getNews();
+  if(!$('newsBanner'))return;
+  const top=list[0];
+  box.innerHTML=top?newsCard(top,true):'';
+  bindNewsCards(box);
+  maybeNewsPopup(list);
+}
+function maybeNewsPopup(list){
+  if(newsPopupShown||!studentOK()||staffS()||location.hash==='#exam'||$('modal').innerHTML)return;
+  const a=(list||[]).find(x=>!x.read&&(x.pinned||x.priority>=7||x.type==='بث مباشر'));
+  if(!a)return;
+  const seen=load('alawal-news-popup-'+((DB.student&&DB.student.username)||'guest'),{});
+  if(seen[a.id])return;
+  newsPopupShown=true;seen[a.id]=Date.now();save('alawal-news-popup-'+((DB.student&&DB.student.username)||'guest'),seen);
+  const [icon]=NEWS_TYPES[a.type]||NEWS_TYPES['خبر'];
+  modal(`<div class="newspopup">${a.image?`<img src="${esc(a.image)}" alt="" onerror="this.remove()">`:'<img class="newsmascot" src="img/mascot.svg" alt="فطين">'}
+   <span class="bdg newstype">${icon} ${esc(a.type)} · جديد في منصة الأول</span>
+   <h3>${esc(a.title)}</h3><p>${esc(a.body).replace(/\n/g,'<br>')}</p>${newsCountdown(a)}</div>`,
+   [['لاحقاً'],['قرأته','',()=>markNewsRead(a.id)],...(a.link?[[a.cta||'اعرف التفاصيل','pri',()=>{markNewsRead(a.id);if(a.link.startsWith('#'))go(a.link.slice(1));else open(a.link,'_blank','noopener')}]]:[['كل الأخبار','pri',()=>{markNewsRead(a.id);go('news')}]])]);
+}
+async function newsView(){
+  const V=$('view');
+  V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['أخبار المنصة'])}
+   <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>📰 أخبار منصة الأول</h2>
+   <p>آخر التحديثات والاختبارات والشروحات والعروض ومواعيد البث المباشر، في مكان واحد.</p>
+   <span class="small">التنبيهات تظهر داخل المنصة عند دخولك، وليست إشعارات Push خارجية.</span></div></div>
+   <p class="loading">جارٍ تحميل الأخبار...</p></div></section>`;
+  const list=await getNews(true);
+  if(location.hash.slice(1)!=='news')return;
+  const paint=()=>{
+    const unread=NEWS.filter(a=>!a.read).length;
+    V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['أخبار المنصة'])}
+     <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>📰 أخبار منصة الأول</h2>
+     <p>آخر التحديثات والاختبارات والشروحات والعروض ومواعيد البث المباشر، في مكان واحد.</p>
+     <span class="small">${unread?ar(unread)+' خبر غير مقروء':'أنت مطّلع على كل الأخبار'} · التنبيه داخل المنصة فقط</span></div>
+     ${unread?'<button class="gold" id="newsReadAll">تعليم الكل كمقروء</button>':''}</div>
+     ${NEWS.length?`<div class="newsgrid">${NEWS.map(a=>newsCard(a,false)).join('')}</div>`:'<div class="card"><h3>لا أخبار منشورة بعد</h3><p>أول ما ينشر المشرف خبراً أو تحديثاً أو موعد بث هيظهر هنا وفي بانر الرئيسية.</p></div>'}
+    </div></section>`;
+    bindNewsCards(V,paint);
+    const all=$('newsReadAll');if(all)all.onclick=async()=>{await markNewsRead(null);paint()};
+  };
+  paint();
+}
+/* إدارة الأخبار للمشرف فقط */
+async function newsTab(){
+  const B=$('sBody');
+  if(!SF.news){B.innerHTML='<p class="loading">جارٍ تحميل أخبار المنصة...</p>';
+    try{SF.news=(await api('announcementListStaff')).announcements||[]}catch(e){return staffErr(e.message)}}
+  const typeOpts=t=>Object.keys(NEWS_TYPES).map(x=>`<option ${x===t?'selected':''}>${x}</option>`).join('');
+  const audOpts=t=>['الكل','قدرات','تحصيلي','المشتركون','المجانيون'].map(x=>`<option ${x===t?'selected':''}>${x}</option>`).join('');
+  const e=SF.newsEdit||{};
+  const waText=a=>`📰 ${a.type} من منصة الأول للقدرات والتحصيلي\n\n${a.title}\n${a.body}\n\n${a.link&&a.link.startsWith('http')?a.link:'https://loveislove1973-art.github.io/Alawal.qudrat/#news'}`;
+  B.innerHTML=`<div class="card newsadmin">
+   <h3>${e.id?'تعديل خبر':'نشر خبر جديد'}</h3>
+   <p class="small">الخبر يظهر في بانر الرئيسية وصفحة «أخبار المنصة» مع شارة غير مقروء. الخبر المثبت أو أولويته ٧ فأكثر أو البث المباشر يظهر نافذة مرة واحدة لكل طالب. التنبيه داخل المنصة فقط وليس Push خارجياً، وتقدر تنسخ نص واتساب جاهز من كل خبر.</p>
+   <div class="sfilter">
+    <label>العنوان<input id="anTitle" value="${esc(e.title||'')}" placeholder="مثال: اختبارات لفظي جديدة وصلت"></label>
+    <label>النوع<select id="anType">${typeOpts(e.type||'خبر')}</select></label>
+    <label>الجمهور<select id="anAud">${audOpts(e.audience||'الكل')}</select></label>
+    <label>الأولوية ٠–١٠<input id="anPri" type="number" min="0" max="10" value="${e.priority??5}"></label>
+   </div>
+   <label>نص الخبر<textarea id="anBody" rows="4" placeholder="اكتب الخبر بوضوح وباختصار">${esc(e.body||'')}</textarea></label>
+   <div class="sfilter">
+    <label>رابط صورة https (اختياري)<input id="anImage" dir="ltr" value="${esc(e.image||'')}" placeholder="https://..."></label>
+    <label>رابط الزر: #live أو https<input id="anLink" dir="ltr" value="${esc(e.link||'')}" placeholder="#tests"></label>
+    <label>نص الزر<input id="anCta" value="${esc(e.cta||'')}" placeholder="ابدأ الآن"></label>
+   </div>
+   <div class="sfilter">
+    <label>موعد النشر<input id="anPub" type="datetime-local" value="${esc(e.publishAt||'')}"></label>
+    <label>موعد الانتهاء (اختياري)<input id="anExp" type="datetime-local" value="${esc(e.expiresAt||'')}"></label>
+    <label class="checkline"><input id="anPin" type="checkbox" ${e.pinned?'checked':''}> مثبت أعلى الأخبار</label>
+    <label class="checkline"><input id="anActive" type="checkbox" ${e.active===false?'':'checked'}> نشط</label>
+   </div>
+   <p class="small err" id="anErr"></p>
+   <div class="row"><button class="pri" id="anSave">${e.id?'حفظ التعديل':'نشر الخبر'}</button>
+   ${e.id?'<button id="anCancel">إلغاء التعديل</button>':''}</div></div>
+   <h3>الأخبار المنشورة والمجدولة (${ar(SF.news.length)})</h3>
+   ${SF.news.length?SF.news.map(a=>`<div class="card newsadminrow">${newsCard(a,false)}
+     <p class="small">الجمهور: ${esc(a.audience)} · الأولوية ${ar(a.priority)} · ${a.active?'نشط':'موقوف'} · قرأه ${ar(a.readCount||0)} طالب · النشر ${esc(a.publishAt||'الآن')}${a.expiresAt?' · ينتهي '+esc(a.expiresAt):''}</p>
+     <div class="row"><button data-an-edit="${esc(a.id)}">تعديل</button>
+     <button data-an-copy="${esc(a.id)}">نسخ نص واتساب</button>
+     <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waText(a))}">مشاركة واتساب</a>
+     <button data-an-del="${esc(a.id)}">حذف</button></div></div>`).join(''):'<p>لا أخبار بعد. انشر أول خبر من النموذج بالأعلى.</p>'}`;
+  $('anSave').onclick=async()=>{
+    const announcement={id:e.id||'',title:$('anTitle').value.trim(),body:$('anBody').value.trim(),
+      type:$('anType').value,audience:$('anAud').value,priority:+$('anPri').value||0,
+      image:$('anImage').value.trim(),link:$('anLink').value.trim(),cta:$('anCta').value.trim(),
+      publishAt:$('anPub').value,expiresAt:$('anExp').value,pinned:$('anPin').checked,active:$('anActive').checked};
+    try{await api('announcementSave',{announcement});SF.news=null;SF.newsEdit=null;NEWS=null;await newsTab()}
+    catch(x){$('anErr').textContent=x.message}};
+  const cancel=$('anCancel');if(cancel)cancel.onclick=()=>{SF.newsEdit=null;newsTab()};
+  B.querySelectorAll('[data-an-edit]').forEach(b=>b.onclick=()=>{SF.newsEdit=SF.news.find(a=>a.id===b.dataset.anEdit);newsTab();scrollTo(0,0)});
+  B.querySelectorAll('[data-an-del]').forEach(b=>b.onclick=async()=>{if(!confirm('حذف هذا الخبر نهائياً؟'))return;
+    try{await api('announcementDelete',{id:b.dataset.anDel});SF.news=null;NEWS=null;await newsTab()}catch(x){alert(x.message)}});
+  B.querySelectorAll('[data-an-copy]').forEach(b=>b.onclick=async()=>{
+    const a=SF.news.find(x=>x.id===b.dataset.anCopy);
+    try{await navigator.clipboard.writeText(waText(a));b.textContent='اتنسخ ✓'}catch(x){prompt('انسخ نص واتساب:',waText(a))}});
+}
+
 let PDFS=load('alawal-pdfs',null),pdfFilter={subject:'',access:'',q:''};
 async function getPdfs(force){
   if(!force&&PDFS&&Date.now()-PDFS.t<5*60000)return PDFS.list||[];
@@ -854,12 +1002,12 @@ function staffPanel(){const s=staffS(),u=s.user,adm=isAdmin();
   $('view').innerHTML=`<section class="band staff"><div class="wrap">
    <div class="shead"><div><h1>${adm?'لوحة المشرف':'لوحة المدرب'}</h1><p class="small">${esc(u.name)} (<span dir="ltr">${esc(u.username)}</span>)${adm?' · كل المواد':' · '+esc(u.tracks.join('، '))}</p></div>
     <div class="row"><button id="sPw">تغيير كلمة المرور</button><button id="sOut">خروج</button></div></div>
-   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="bank" class="${SF.tab==='bank'?'on':''}">بنك الأسئلة</button><button role="tab" data-tab="bld" class="${SF.tab==='bld'?'on':''}">بناء الاختبارات</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button><button role="tab" data-tab="pdf" class="${SF.tab==='pdf'?'on':''}">ملفات PDF</button><button role="tab" data-tab="live" class="${SF.tab==='live'?'on':''}">🔴 البث المباشر</button><button role="tab" data-tab="stu" class="${SF.tab==='stu'?'on':''}">حسابات الطلاب${SF.stu&&SF.stu.students.some(x=>x.status==='بانتظار التفعيل')?' ('+ar(SF.stu.students.filter(x=>x.status==='بانتظار التفعيل').length)+' بانتظار التفعيل)':''}</button>${adm?`<button role="tab" data-tab="pricing" class="${SF.tab==='pricing'?'on':''}">الأسعار والاشتراكات</button>`:''}${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
+   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="bank" class="${SF.tab==='bank'?'on':''}">بنك الأسئلة</button><button role="tab" data-tab="bld" class="${SF.tab==='bld'?'on':''}">بناء الاختبارات</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button><button role="tab" data-tab="pdf" class="${SF.tab==='pdf'?'on':''}">ملفات PDF</button><button role="tab" data-tab="live" class="${SF.tab==='live'?'on':''}">🔴 البث المباشر</button><button role="tab" data-tab="stu" class="${SF.tab==='stu'?'on':''}">حسابات الطلاب${SF.stu&&SF.stu.students.some(x=>x.status==='بانتظار التفعيل')?' ('+ar(SF.stu.students.filter(x=>x.status==='بانتظار التفعيل').length)+' بانتظار التفعيل)':''}</button>${adm?`<button role="tab" data-tab="news" class="${SF.tab==='news'?'on':''}">📰 أخبار المنصة</button>`:''}${adm?`<button role="tab" data-tab="pricing" class="${SF.tab==='pricing'?'on':''}">الأسعار والاشتراكات</button>`:''}${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
    <div id="sBody"></div></div></section>`;
   $('sOut').onclick=async()=>{try{await api('logout')}catch(e){}staffSave(null);paintHeader();go('login')};
   $('sPw').onclick=passForm;
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;SF.bedit=null;SF.eedit=null;SF.stuEdit=null;SF.bcastEdit=null;SF.pdfEdit=null;staffPanel()});
-  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='live')liveTab();else if(SF.tab==='vid')vidTab();else if(SF.tab==='pdf')pdfTab();else if(SF.tab==='pricing')pricingTab();else if(SF.tab==='bank')bankTab();else if(SF.tab==='bld')examsTab();else if(SF.tab==='stu')studentsTab();else resultsTab()}
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;SF.bedit=null;SF.eedit=null;SF.stuEdit=null;SF.bcastEdit=null;SF.pdfEdit=null;SF.newsEdit=null;staffPanel()});
+  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='live')liveTab();else if(SF.tab==='vid')vidTab();else if(SF.tab==='pdf')pdfTab();else if(SF.tab==='news')newsTab();else if(SF.tab==='pricing')pricingTab();else if(SF.tab==='bank')bankTab();else if(SF.tab==='bld')examsTab();else if(SF.tab==='stu')studentsTab();else resultsTab()}
 
 function staffErr(m){$('sBody').innerHTML=`<div class="card"><p class="err">${esc(m)}</p>${staffS()?'<button id="sRetry">إعادة المحاولة</button>':'<button id="sRe">تسجيل الدخول</button>'}</div>`;
   const a=$('sRetry'),b=$('sRe');if(a)a.onclick=()=>{SF.rows=SF.users=SF.stu=null;staffPanel()};if(b)b.onclick=()=>staffView()}
@@ -1898,12 +2046,12 @@ function studentPassView(){
 }
 
 /* ================= التوجيه ================= */
-const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,pdfs:pdfsView,subscription:subscriptionView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
+const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,pdfs:pdfsView,news:newsView,subscription:subscriptionView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 /* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
 const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
 function route(){paintHeader();let h=location.hash.slice(1)||'home';
-  const publicPreview=['tests','live','lessons','pdfs','subscription','tools'].includes(h)||/^(g|t|l)-\w+$/.test(h);
+  const publicPreview=['tests','live','lessons','pdfs','news','subscription','tools'].includes(h)||/^(g|t|l)-\w+$/.test(h);
   if(h==='staff'||publicPreview){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
   else if(studentOK()&&DB.account.mustChange&&h!=='spass'&&h!=='logout'){if(location.hash!=='#spass'){history.replaceState(null,'','#spass')}h='spass'}
   else if(studentOK()&&h==='login')h='home';
@@ -2068,6 +2216,7 @@ function home(){const s=stats(),nm=DB.student.name;
  </div>
 </section>
 <section class="band"><div class="wrap">
+ <div id="newsBanner" aria-live="polite"></div>
  <div id="liveBanner"></div>
  <a class="livehomecard" href="#live"><span class="livehomecard-ic">🔴</span><span><b>البث المباشر</b><small id="liveCardState">حصص مباشرة مع المدربين ومواعيدها وتسجيلاتها</small></span><span class="btn gold">صفحة البث</span></a>
  <div class="row" style="justify-content:space-between"><h2>أهلاً ${esc(nm)}</h2><span class="small"><span dir="ltr">${esc(DB.student.username||'')}</span> · ${esc(DB.student.cls||'')}${DB.student.city?' · '+esc(DB.student.city):''} · <a href="#logout">ليس أنت؟ تسجيل الخروج</a></span></div>
@@ -2076,9 +2225,9 @@ function home(){const s=stats(),nm=DB.student.name;
 </div></section>
 <section class="band alt"><div class="wrap">
  <h2>أدوات الطالب</h2>
- <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record'],['📄','مكتبة ملفات PDF','ملخصات شرح مجانية وبلس، مفتوحة الآن','pdfs'],['⭐','اشتراكي','مجاني الآن وباقات الأول بلس قريباً','subscription']].filter(([, , ,h])=>h==='record'||h==='plan'||h==='pdfs'||h==='subscription'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
+ <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record'],['📄','مكتبة ملفات PDF','ملخصات شرح مجانية وبلس، مفتوحة الآن','pdfs'],['⭐','اشتراكي','مجاني الآن وباقات الأول بلس قريباً','subscription'],['📰','أخبار المنصة','آخر التحديثات والعروض ومواعيد البث','news']].filter(([, , ,h])=>h==='record'||h==='plan'||h==='pdfs'||h==='subscription'||h==='news'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
 </div></section>`;
-  $('hResume')&&($('hResume').onclick=()=>go('exam'));fillLiveBanner();bindPlan(home);
+  $('hResume')&&($('hResume').onclick=()=>go('exam'));fillNewsBanner();fillLiveBanner();bindPlan(home);
 }
 const crumbs=(...p)=>`<nav class="crumbs"><a href="#home">الرئيسية</a>${p.map(([t,h])=>` <span aria-hidden="true">‹</span> ${h?`<a href="${h}">${t}</a>`:`<span>${t}</span>`}`).join('')}</nav>`;
 function groupView(g){const G=GROUPS[g];
@@ -2356,5 +2505,5 @@ let lastWide=innerWidth>=1200;addEventListener('resize',()=>{const w=innerWidth>
 TEAM=load('alawal-team',null);
 restoreBankX();applyQFont();
 flushSheet();retryPendingGrades();refreshStudentSession();
-route();paintTeam();refreshTeam();
+route();paintTeam();refreshTeam();getNews();
 }
