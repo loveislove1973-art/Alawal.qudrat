@@ -172,6 +172,134 @@ function reportText(only){const st=DB.student;const L=[];
   return L.join('\n')}
 const waLink=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent(reportText(tr))}`;
 
+/* ================= خطة المذاكرة والهدف الأسبوعي =================
+   الخطة مبنية على نتائج الطالب المحفوظة على جهازه (نقاط الضعف والاختبارات
+   التي لم يؤدِّها بعد)، واختياراته تُحفظ محلياً مرتبطة باسم مستخدمه حتى
+   لا تختلط خطة طالب بآخر على الجهاز نفسه. لا تحتاج أي تغيير في الخادم
+   ولا في التسجيل، وكلها متاحة مجاناً الآن مثل بقية المنصة. */
+const planKey=()=>'alawal-plan-'+((DB.student&&DB.student.username)||normPhone(DB.student&&DB.student.phone)||'طالب');
+const planState=()=>{const p=Object.assign({goal:3,done:{},remind:{on:false,time:'19:00'},dismissed:'',notified:''},load(planKey(),{}));
+  p.remind=Object.assign({on:false,time:'19:00'},p.remind||{});p.done=p.done||{};return p};
+const savePlan=p=>save(planKey(),p);
+const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const weekStart=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-d.getDay());return d.getTime()}; /* الأسبوع يبدأ الأحد */
+const myAttempts=()=>DB.attempts.filter(a=>inMyTrack(atTr(a)));
+const weekAttempts=()=>myAttempts().filter(a=>a.ts>=weekStart());
+const attemptedToday=()=>myAttempts().some(a=>dayKey(a.ts)===dayKey(Date.now()));
+function streakDays(){const days=new Set(myAttempts().map(a=>dayKey(a.ts)));let n=0;const d=new Date();d.setHours(0,0,0,0);
+  if(!days.has(dayKey(d.getTime())))d.setDate(d.getDate()-1);
+  while(days.has(dayKey(d.getTime()))){n++;d.setDate(d.getDate()-1)}return n}
+/* أضعف المهارات والوحدات في كل مواد مسار الطالب، الأضعف أولاً */
+function weakAcross(){const out=[];
+  for(const tr of mySubjects()){const s=stats(tr);if(!s)continue;
+    s.weak.concat(s.mid).forEach(x=>out.push({tr,k:x.k,p:x.p,c:x.c,n:x.n}))}
+  return out.sort((a,b)=>a.p-b.p||b.n-a.n)}
+function nextTestOf(tr){const done=new Set(DB.attempts.map(a=>a.tid));
+  const f=inTrack(tr).find(([t])=>!done.has(t.id));return f?{t:f[0],i:f[1]}:null}
+/* مهام الأسبوع: تشخيص لمن لم يبدأ، ثم نقاط الضعف، ثم اختبارات جديدة، ثم إعادة الأقل نتيجة */
+function studyTasks(){const tasks=[],weak=weakAcross(),at=myAttempts();
+  if(!at.length){for(const tr of mySubjects().slice(0,2)){const nx=nextTestOf(tr);
+      if(nx)tasks.push({id:'diag:'+nx.t.id,kind:'تشخيص',title:'اختبار تشخيصي: '+TRK[tr].name+' · '+nx.t.title,desc:'ابدأ به لتعرف مستواك ونقاط ضعفك، وستُبنى خطتك على نتيجته.',href:'#t-'+tr,cta:'ابدأ من المادة'})}
+    tasks.push({id:'goal:set',kind:'هدف',title:'اختر هدفك الأسبوعي',desc:'هدف صغير ثابت كل أسبوع أفضل من حماس يوم واحد.',href:'#plan',cta:'اختر الهدف بالأسفل'});
+    return tasks}
+  weak.slice(0,3).forEach((w,i)=>tasks.push({id:'weak:'+w.tr+':'+w.k,kind:'نقطة ضعف',
+    title:ar(i+1)+'. ركّز على: '+w.k+' ('+TRK[w.tr].subj+')',
+    desc:'إتقانك الحالي '+ar(w.p)+'٪ ('+ar(w.c)+' من '+ar(w.n)+'). '+tipOf(w.k),
+    href:'#bank-'+w.tr,cta:'تدرّب عليها',alt:['#l-'+w.tr,'شاهد الشرح']}));
+  for(const tr of mySubjects()){if(tasks.length>=6)break;const nx=nextTestOf(tr);
+    if(nx)tasks.push({id:'next:'+nx.t.id,kind:'اختبار جديد',title:'أكمل: '+TRK[tr].name+' · '+nx.t.title,
+      desc:'اختبار لم تؤدِّه بعد في هذه المادة.',href:'#t-'+tr,cta:'اذهب للاختبار'})}
+  const low=[...at].sort((a,b)=>a.pct-b.pct)[0];
+  if(low&&low.pct<80&&tasks.length<7)tasks.push({id:'redo:'+low.tid+':'+dayKey(low.ts),kind:'إعادة',
+    title:'أعد: '+low.title+' ('+ar(low.pct)+'٪)',
+    desc:'أقل نتائجك حتى الآن. راجع أخطاءها من سجلك أولاً ثم أعدها لترى الفرق بنفسك.',href:'#record',cta:'راجع من سجلك'});
+  return tasks.slice(0,7)}
+const reminderDue=p=>{if(!p.remind.on||attemptedToday()||p.dismissed===dayKey(Date.now()))return false;
+  const[h,m]=String(p.remind.time||'19:00').split(':').map(Number),now=new Date();
+  return now.getHours()*60+now.getMinutes()>=(h||0)*60+(m||0)};
+/* إشعار المتصفح اختياري ويظهر فقط والمنصة مفتوحة، مرة واحدة في اليوم */
+function checkReminder(){const p=planState();if(!reminderDue(p))return;
+  if('Notification'in window&&Notification.permission==='granted'&&p.notified!==dayKey(Date.now())){
+    try{new Notification('منصة الأول: وقت مذاكرتك',{body:'لم تؤدِّ اختباراً اليوم بعد. افتح خطتك وابدأ بأول مهمة.'});
+      p.notified=dayKey(Date.now());savePlan(p)}catch(e){}}}
+const reminderBanner=()=>{const p=planState();if(!reminderDue(p))return'';
+  return `<div class="livebanner planremind"><span>⏰ <b>وقت مذاكرتك يا ${esc((DB.student.name||'').split(' ')[0]||'بطل')}</b> — لم تؤدِّ اختباراً اليوم بعد، وهدفك الأسبوعي ${ar(weekAttempts().length)} من ${ar(p.goal)}.</span><a class="btn gold" href="#plan">افتح خطتي</a><button type="button" data-plan-dismiss>ذكّرني غداً</button></div>`};
+/* ملخص قصير لولي الأمر: بلا رقم جوال، يُنسخ أو يُشارك بيد الطالب نفسه */
+function parentText(){const st=DB.student,s=stats(),p=planState(),wk=weekAttempts(),weak=weakAcross();
+  const L=['ملخص متابعة من منصة الأول للقدرات والتحصيلي'];
+  L.push('الطالب: '+(st.name||'بدون اسم')+(st.cls?' · '+st.cls:'')+' · المسار: '+studyTrackLabel(myTrack()));
+  L.push('التاريخ: '+dstr(Date.now()));
+  if(!s){L.push('لم يبدأ الطالب الاختبارات بعد، وخطته الأولى: اختبار تشخيصي لمعرفة مستواه ونقاط ضعفه.')}
+  else{L.push('عدد مرات الاختبار: '+ar(s.n)+' · متوسط النتائج: '+ar(s.avg)+'٪ · أفضل نتيجة: '+ar(s.best)+'٪');
+    L.push('هذا الأسبوع: '+ar(wk.length)+' من هدف '+ar(p.goal)+' اختبارات'+(streakDays()>1?' · سلسلة مذاكرة '+ar(streakDays())+' أيام':''));
+    const last=s.at[s.at.length-1];if(last)L.push('آخر اختبار: '+last.title+' — '+ar(last.pct)+'٪ ('+dstr(last.ts)+')');
+    L.push('أهم ما يحتاج دعماً الآن: '+(weak.length?weak.slice(0,3).map(w=>w.k+' ('+TRK[w.tr].subj+'، '+ar(w.p)+'٪)').join('، '):'لا توجد نقاط ضعف واضحة'));
+    const nx=studyTasks().filter(t=>!p.done[t.id])[0];
+    if(nx)L.push('خطوته القادمة في الخطة: '+nx.title)}
+  L.push('المنصة متاحة مجاناً الآن للاختبارات والشروحات والبث المباشر، ويمكن متابعة التفاصيل من صفحة «سجلي وتحليلي» في حساب الطالب.');
+  return L.join('\n')}
+function goalBar(p){const n=weekAttempts().length,pct=Math.min(100,Math.round(n/Math.max(1,p.goal)*100));
+  return `<div class="goalbar" role="img" aria-label="أنجزت ${ar(n)} من هدف ${ar(p.goal)} اختبارات هذا الأسبوع"><i style="width:${pct}%"></i></div>
+  <p class="small" style="margin:6px 0 0">${n>=p.goal?'🎉 حققت هدف الأسبوع! زد الهدف أو حافظ على إيقاعك.':'أنجزت '+ar(n)+' من '+ar(p.goal)+' اختبارات هذا الأسبوع'}${streakDays()>1?' · 🔥 سلسلة '+ar(streakDays())+' أيام مذاكرة':''}</p>`}
+function planBox(){const p=planState(),tasks=studyTasks(),weak=weakAcross();
+  return `<div class="card planbox" id="planBox">
+  <div class="row" style="justify-content:space-between"><h3 style="margin:0">🗓️ خطة مذاكرتي هذا الأسبوع</h3><span class="tag">مجانية الآن</span></div>
+  <p class="small">خطة مبنية على نتائجك ونقاط ضعفك، تتحدث وحدها بعد كل اختبار. علّم على المهمة بعد إنجازها.</p>
+  <div class="plangoal"><b>هدفي الأسبوعي:</b>
+   ${[2,3,5].map(g=>`<button type="button" class="countchip ${p.goal===g?'pri':''}" data-plan-goal="${g}">${ar(g)} اختبارات</button>`).join('')}
+   ${goalBar(p)}</div>
+  ${weak.length?`<p class="small" style="margin:10px 0 4px"><b>أضعف مهاراتك الآن:</b> ${weak.slice(0,4).map(w=>`<span class="st ${w.p<60?'u':'f'}">${esc(w.k)} · ${esc(TRK[w.tr].subj)} ${ar(w.p)}٪</span>`).join(' ')}</p>`:''}
+  <ul class="plantasks">${tasks.map(t=>`<li class="${p.done[t.id]?'done':''}">
+    <label><input type="checkbox" data-plan-task="${esc(t.id)}" ${p.done[t.id]?'checked':''}>
+    <span><b>${esc(t.title)}</b> <span class="tag">${esc(t.kind)}</span><small>${esc(t.desc)}</small></span></label>
+    <span class="row"><a class="btn" href="${t.href}">${esc(t.cta)}</a>${t.alt?`<a class="btn" href="${t.alt[0]}">${esc(t.alt[1])}</a>`:''}</span></li>`).join('')}</ul>
+  <div class="planremindrow">
+   <b>⏰ تذكير يومي داخل المنصة:</b>
+   <input type="time" id="planRemindTime" value="${esc(p.remind.time||'19:00')}" aria-label="وقت التذكير اليومي">
+   <button type="button" id="planRemindToggle" class="${p.remind.on?'':'pri'}">${p.remind.on?'إيقاف التذكير':'تفعيل التذكير'}</button>
+   <span class="small" id="planRemindMsg">${p.remind.on?'التذكير مفعّل: سيظهر هنا وفي الرئيسية إذا فتحت المنصة بعد الوقت ولم تذاكر اليوم.':'فعّله ليظهر لك تنبيه داخل المنصة في وقتك المفضل إذا لم تذاكر ذلك اليوم.'}</span>
+  </div>
+  <div class="row" style="margin-top:14px">
+   <button type="button" class="pri" id="parentCopy">نسخ ملخص ولي الأمر</button>
+   <button type="button" id="parentShare">مشاركة الملخص</button>
+   <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(parentText())}">إرساله عبر واتساب</a>
+   <span class="small" id="parentMsg"></span>
+  </div>
+  <p class="small" style="margin:8px 0 0">ملخص ولي الأمر بلا رقم جوال، وأنت من يختار لمن يرسله. كل الاختبارات والشروحات والبث متاحة مجاناً الآن، بدون بطاقة دفع وبدون اشتراك.</p>
+ </div>`}
+function planMini(){const p=planState(),nx=studyTasks().find(t=>!p.done[t.id]);
+  return `${reminderBanner()}<div class="card planbox" style="margin-top:18px">
+  <div class="row" style="justify-content:space-between"><h3 style="margin:0">🗓️ خطتي وهدفي الأسبوعي</h3><a class="btn pri" href="#plan">افتح الخطة كاملة</a></div>
+  ${goalBar(p)}
+  ${nx?`<p style="margin:10px 0 0"><b>خطوتك القادمة:</b> ${esc(nx.title)} <a href="${nx.href}">${esc(nx.cta)} ‹</a></p>`:'<p style="margin:10px 0 0">أنجزت مهام خطتك الحالية، أحسنت! ستتجدد الخطة بعد اختبارك القادم.</p>'}
+ </div>`}
+function bindPlan(rerender){const redraw=()=>{if(rerender)rerender()};
+  document.querySelectorAll('[data-plan-goal]').forEach(b=>b.onclick=()=>{const p=planState();p.goal=+b.dataset.planGoal;savePlan(p);redraw()});
+  document.querySelectorAll('[data-plan-task]').forEach(c=>c.onchange=()=>{const p=planState();
+    if(c.checked)p.done[c.dataset.planTask]=Date.now();else delete p.done[c.dataset.planTask];savePlan(p);redraw()});
+  document.querySelectorAll('[data-plan-dismiss]').forEach(b=>b.onclick=()=>{const p=planState();p.dismissed=dayKey(Date.now());savePlan(p);redraw()});
+  const tg=$('planRemindToggle');
+  if(tg)tg.onclick=async()=>{const p=planState(),tm=$('planRemindTime');
+    if(tm&&tm.value)p.remind.time=tm.value;
+    p.remind.on=!p.remind.on;if(p.remind.on)p.dismissed='';savePlan(p);
+    if(p.remind.on&&'Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
+    redraw()};
+  const cp=$('parentCopy');
+  if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(parentText());$('parentMsg').textContent='نُسخ الملخص، الصقه لمن تريد.'}
+    catch(e){modal(`<h3>ملخص ولي الأمر</h3><textarea style="width:100%;height:260px;font:inherit" readonly>${esc(parentText())}</textarea>`,[['إغلاق','pri']])}};
+  const sh=$('parentShare');
+  if(sh)sh.onclick=async()=>{const txt=parentText();
+    if(navigator.share){try{await navigator.share({title:'ملخص متابعة من منصة الأول',text:txt})}catch(e){}}
+    else if(cp)cp.click()};
+  checkReminder()}
+function planView(){$('view').innerHTML=`<section class="band"><div class="wrap" style="max-width:1000px">
+  <h2>خطة مذاكرتي</h2>
+  <p class="small">خطتك تُبنى من نتائجك الفعلية: أضعف مهاراتك أولاً، ثم الاختبارات التي لم تؤدِّها، ثم إعادة أقل نتائجك. اختياراتك (الهدف والمهام والتذكير) محفوظة على هذا الجهاز لحسابك، ولا تُرسل لأحد إلا ملخصاً تشاركه بنفسك.</p>
+  ${reminderBanner()}${planBox()}
+  <div class="row" style="margin-top:16px"><a class="btn" href="#tests">الاختبارات</a><a class="btn" href="#lessons">الشروحات</a><a class="btn" href="#live">🔴 البث المباشر</a><a class="btn" href="#record">سجلي وتحليلي</a></div>
+ </div></section>`;bindPlan(planView)}
+
+
 /* ================= المشرف والمدربون ================= */
 /* دخول المشرف والمدربين. التحقق من كلمة المرور يتم في سكربت Google (google-sheet/Code.gs)، ولا تُحفظ كلمات المرور في ملفات المنصة. */
 const STAFF_KEY='alawal-staff';
@@ -1150,14 +1278,39 @@ async function dashSummary(){const box=$('dashBox');if(!box)return;
     catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}
     bk.disabled=false;bk.textContent='نسخة احتياطية (JSON)'};
   let d=SF.dashData;
-  if(!d||Date.now()-(SF.dashAt||0)>5*60000){try{d=await api('dashboard');SF.dashData=d;SF.dashAt=Date.now()}catch(e){box.innerHTML='';return}}
+  if(!d||Date.now()-(SF.dashAt||0)>5*60000){try{d=await api('dashboard');SF.dashData=d;SF.dashAt=Date.now()}catch(e){d=null}}
   if(!$('dashBox'))return;
-  const card=(n,l)=>`<div class="stat"><b>${ar(n??0)}</b><span>${l}</span></div>`;
-  $('dashBox').innerHTML=`<h3 class="bankh">نشاط المنصة</h3><div class="stats">${card(d.students7,'طالب نشط في آخر ٧ أيام')}${card(d.students30,'طالب نشط في آخر ٣٠ يوماً')}
-   ${card(d.results7,'نتيجة في آخر ٧ أيام')}${card(d.results30,'نتيجة في آخر ٣٠ يوماً')}
-   ${card(d.started,'اختبار بُدئ')}${card(d.finished,'اختبار اكتمل')}</div>
-   ${(d.byTrack||[]).length?`<div class="tscroll" style="margin-bottom:14px"><table class="stbl"><thead><tr><th>المادة</th><th>النتائج</th><th>الطلاب</th><th>متوسط النسبة</th></tr></thead><tbody>
-    ${d.byTrack.map(t=>`<tr><td>${esc(t.track)}</td><td>${ar(t.results)}</td><td>${ar(t.students)}</td><td>${t.avgPct==null?'—':ar(Math.round(t.avgPct))+'٪'}</td></tr>`).join('')}</tbody></table></div>`:''}`}
+  /* الخادم يرسل الأرقام متداخلة (students/results/completion)، وكانت اللوحة
+     تقرأ حقولاً مسطحة فتظهر أصفاراً. نقرأ الشكلين، وإن تعذّر الخادم نحسب
+     ما نستطيع من النتائج المحمّلة أصلاً حتى لا تبقى اللوحة فارغة. */
+  const rows=SF.rows||[],now=Date.now(),cut7=now-7*86400000,cut30=now-30*86400000;
+  const rowMs=r=>{const t=Date.parse(String(r.time||'').replace(' ','T'));return isNaN(t)?0:t};
+  const local={r7:rows.filter(r=>rowMs(r)>=cut7).length,r30:rows.filter(r=>rowMs(r)>=cut30).length,
+    s7:new Set(rows.filter(r=>rowMs(r)>=cut7).map(r=>r.phone||r.name)).size,
+    s30:new Set(rows.filter(r=>rowMs(r)>=cut30).map(r=>r.phone||r.name)).size};
+  const st=(d&&d.students)||{},rs=(d&&d.results)||{},cp=(d&&d.completion)||{};
+  const total=st.total??null,act30=st.d30??d?.students30??local.s30,act7=st.d7??d?.students7??local.s7;
+  const res30=rs.d30??d?.results30??local.r30,res7=rs.d7??d?.results7??local.r7;
+  const started=cp.started??d?.started??null,finished=cp.finished??d?.finished??null;
+  const rate=cp.rate??(started?Math.round(finished/started*100):null);
+  const pctOf=(a,b)=>b?Math.round(a/b*100):null;
+  const card=(n,l)=>`<div class="stat"><b>${n==null?'—':ar(n)}</b><span>${l}</span></div>`;
+  const funnel=[['طلاب مسجلون',total],['نشطون في آخر ٣٠ يوماً',act30],['نشطون في آخر ٧ أيام',act7],
+    ['اختبارات بُدئت (٣٠ يوماً)',started],['اختبارات اكتملت (٣٠ يوماً)',finished]]
+    .filter(([,n])=>n!=null);
+  const fmax=Math.max(1,...funnel.map(([,n])=>n));
+  $('dashBox').innerHTML=`<h3 class="bankh">نشاط المنصة وقمع الاستخدام</h3>
+   <p class="small" style="margin-top:0">من التسجيل إلى إكمال الاختبار، لتعرف أين يقف الطلاب. ${d?'':'تعذّر جلب ملخص الخادم، والأرقام التالية محسوبة من النتائج المحمّلة في هذه الصفحة.'}</p>
+   <div class="stats">${card(total,'طالب مسجل')}${card(act30,'طالب نشط في آخر ٣٠ يوماً')}${card(act7,'طالب نشط في آخر ٧ أيام')}
+   ${card(res30,'نتيجة في آخر ٣٠ يوماً')}${card(res7,'نتيجة في آخر ٧ أيام')}
+   ${card(rate==null?null:rate+'٪','نسبة إكمال الاختبارات المبدوءة')}</div>
+   <div class="card" style="margin-bottom:14px"><h4 style="margin-top:0">القمع</h4>
+   ${funnel.map(([l,n],i)=>`<div class="r"><span>${l}</span><div class="tr"><i style="width:${Math.max(2,Math.round(n/fmax*100))}%;background:var(--acc)"></i></div><span>${ar(n)}${i&&funnel[i-1][1]?` <small class="small">(${ar(pctOf(n,funnel[i-1][1]))}٪ من السابق)</small>`:''}</span></div>`).join('')}
+   <p class="small" style="margin-bottom:0">قراءة سريعة: نشطون أقل بكثير من المسجلين يعني حاجة لتذكير وترويج، ومبدوءة أعلى بكثير من المكتملة يعني اختبارات طويلة أو صعبة على الطلاب.</p></div>
+   ${(d&&d.byTrack||[]).length?`<div class="tscroll" style="margin-bottom:14px"><table class="stbl"><thead><tr><th>المادة</th><th>النتائج (٣٠ يوماً)</th><th>الطلاب</th><th>متوسط النسبة</th></tr></thead><tbody>
+    ${d.byTrack.map(t=>`<tr><td>${esc(t.track)}</td><td>${ar(t.results)}</td><td>${ar(t.students)}</td><td>${t.avgPct==null?'—':ar(Math.round(t.avgPct))+'٪'}</td></tr>`).join('')}</tbody></table></div>`:''}
+   ${(d&&d.topTests||[]).length?`<div class="tscroll" style="margin-bottom:14px"><table class="stbl"><thead><tr><th>أكثر الاختبارات أداءً (٣٠ يوماً)</th><th>المادة</th><th>النتائج</th><th>متوسط النسبة</th></tr></thead><tbody>
+    ${d.topTests.map(t=>`<tr><td>${esc(t.test)}</td><td>${esc(t.track)}</td><td>${ar(t.results)}</td><td>${t.avgPct==null?'—':ar(Math.round(t.avgPct))+'٪'}</td></tr>`).join('')}</tbody></table></div>`:''}`}
 
 /* ---- تكبير خط الأسئلة وتصغيره داخل الاختبار، ويُحفظ اختيار الطالب ---- */
 let qFont=+load('alawal-qfs',20)||20;
@@ -1271,7 +1424,7 @@ function studentPassView(){
 }
 
 /* ================= التوجيه ================= */
-const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
+const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 /* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
 const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
@@ -1328,12 +1481,12 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
     </form>`}`;
   $('view').innerHTML=`<section class="hero landing"><div class="wrap">
    <div>
-    <span class="chip">منصة مجانية للتدريب والمحاكاة</span>
+    <span class="chip">مجانية الآن للطلاب · بدون بطاقة دفع وبدون اشتراك</span>
     <h1>منصة الأول للقدرات والتحصيلي</h1>
     <p class="lead">اختبارات محاكية بوقت حقيقي وشاشة تحاكي الاختبار المحوسب، مع شرح لكل سؤال وبث مباشر مع المدربين وتسجيلات محفوظة وتقرير بنقاط قوتك وضعفك بعد كل اختبار.</p>
     <div class="landing-stats"><div><b>${ar(totalTests)}</b><span>اختباراً محاكياً</span></div><div><b>${ar(totalQ)}</b><span>سؤالاً بالشرح</span></div><div><b>${ar(6)}</b><span>مواد: كمي ولفظي ورياضيات وأحياء وكيمياء وفيزياء</span></div></div>
     <div class="grps">${GL.map(g=>grpCard(g).replace('href="#g-'+g+'"','href="#startForm"')).join('')}</div>
-    <ul class="landing-points"><li>تصحيح فوري من الخادم ومراجعة إجابات بالشرح</li><li>سجل وتحليل أداء حسب المهارة والوحدة</li><li>شروحات فيديو وبث مباشر تفاعلي مع المدربين، وتسجيلات الحصص محفوظة للمراجعة</li><li>أدوات: قوانين ومسودة ومراجعة ليلة الاختبار</li></ul>
+    <ul class="landing-points"><li>تصحيح فوري من الخادم ومراجعة إجابات بالشرح</li><li>سجل وتحليل أداء حسب المهارة والوحدة</li><li>شروحات فيديو وبث مباشر تفاعلي مع المدربين، وتسجيلات الحصص محفوظة للمراجعة</li><li>خطة مذاكرة أسبوعية وهدف وتذكير يومي داخل المنصة، وملخص جاهز لولي الأمر</li><li>أدوات: قوانين ومسودة ومراجعة ليلة الاختبار</li></ul>
    </div>
    <figure class="mascot"><img class="m" src="img/mascot.svg" alt="فطين، تميمة منصة الأول"><figcaption class="name">فطين</figcaption></figure>
   </div></section>
@@ -1341,7 +1494,7 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
    <div class="card" id="startForm"><h2>حساب الطالب</h2><p class="small">الدخول إلى الاختبارات والتدريب بحساب طالب يُفعَّل فوراً عند إنشائه. تُحفظ بياناتك (الاسم والجوال والصف والمدينة) ونتائجك لدى إدارة منصة الأول لغرض واحد: متابعة مستواك وإرسال تقريرك لمدرب المادة، ولا تُشارك مع جهات خارجية ولا تظهر إلا للمشرف والمدربين. للاستفسار أو طلب حذف بياناتك تواصل مع <a href="${waContact()}" target="_blank" rel="noopener">مشرف المنصة عبر واتساب</a>.</p>
    ${authCard}</div>
    <div>${teamBox(false)}${contactBox()}
-   <details class="faq"><summary>هل المنصة مجانية؟</summary><p>نعم، الاختبارات والشروحات والأدوات متاحة للطلاب دون مقابل.</p></details>
+   <details class="faq"><summary>هل المنصة مجانية؟</summary><p>نعم، كل الاختبارات والشروحات والبث المباشر والأدوات وخطة المذاكرة متاحة مجاناً الآن للطلاب، بدون بطاقة دفع وبدون اشتراك وبدون أي رسوم عند التسجيل. التسجيل نفسه كما هو: حساب يُفعَّل فوراً وتبدأ مباشرة.</p></details>
    <details class="faq"><summary>لماذا أحتاج حساباً؟ وهل أنتظر التفعيل؟</summary><p>حتى تُحفظ نتائجك باسمك أنت، ولا يستطيع طالب آخر الحل باسمك أو استهلاك محاولاتك. حسابك يُفعَّل فوراً وتبدأ مباشرة، وتوثيق جوالك عبر واتساب خطوة اختيارية بعد التسجيل.</p></details>
    <details class="faq"><summary>كيف أعرف نقاط ضعفي؟</summary><p>بعد كل اختبار يظهر تقرير بالمهارات والوحدات التي تحتاج مراجعة، ويتراكم في «سجلي وتحليلي».</p></details>
    <details class="faq"><summary>هل أستطيع التدرب من الجوال؟</summary><p>نعم، المنصة مصممة للجوال والكمبيوتر، وإجاباتك محفوظة على جهازك إذا انقطع الاتصال.</p></details>
@@ -1439,13 +1592,14 @@ function home(){const s=stats(),nm=DB.student.name;
  <div id="liveBanner"></div>
  <a class="livehomecard" href="#live"><span class="livehomecard-ic">🔴</span><span><b>البث المباشر</b><small id="liveCardState">حصص مباشرة مع المدربين ومواعيدها وتسجيلاتها</small></span><span class="btn gold">صفحة البث</span></a>
  <div class="row" style="justify-content:space-between"><h2>أهلاً ${esc(nm)}</h2><span class="small"><span dir="ltr">${esc(DB.student.username||'')}</span> · ${esc(DB.student.cls||'')}${DB.student.city?' · '+esc(DB.student.city):''} · <a href="#logout">ليس أنت؟ تسجيل الخروج</a></span></div>
+ ${planMini()}
  ${s?`<div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div><div class="stat"><b style="font-size:20px">${s.weak[0]?esc(s.weak[0].k):'لا يوجد بعد'}</b><span>أضعف مهارة أو وحدة حالياً</span></div></div>`:'<p>ابدأ باختيار القسم من الأعلى.</p>'}
 </div></section>
 <section class="band alt"><div class="wrap">
  <h2>أدوات الطالب</h2>
- <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record']].filter(([, , ,h])=>h==='record'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
+ <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record']].filter(([, , ,h])=>h==='record'||h==='plan'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
 </div></section>`;
-  $('hResume')&&($('hResume').onclick=()=>go('exam'));fillLiveBanner();
+  $('hResume')&&($('hResume').onclick=()=>go('exam'));fillLiveBanner();bindPlan(home);
 }
 const crumbs=(...p)=>`<nav class="crumbs"><a href="#home">الرئيسية</a>${p.map(([t,h])=>` <span aria-hidden="true">‹</span> ${h?`<a href="${h}">${t}</a>`:`<span>${t}</span>`}`).join('')}</nav>`;
 function groupView(g){const G=GROUPS[g];
@@ -1607,7 +1761,7 @@ function resultView(){const idx=lastResult??DB.attempts.length-1,a=DB.attempts[i
   <div class="card"><div class="score"><div class="ring" style="background:conic-gradient(${barColor(a.pct)} ${a.pct}%,var(--pane) 0)"><span>${ar(a.pct)}٪</span></div>
    <div style="flex:1;min-width:220px"><p class="small" style="margin:0">${esc(t?fullName(t):(TRK[atTr(a)]?TRK[atTr(a)].short+' · ':'')+a.title)}${DB.student.name?' · '+esc(DB.student.name):''}</p><h2 style="font-size:clamp(28px,4vw,40px)">${msg}</h2>
    <p>${`أجبت إجابة صحيحة عن ${ar(a.score)} من ${ar(a.total)} سؤالاً، في ${fmt(a.sec)} دقيقة.`}</p>
-   <div class="row"><a class="btn wa" href="${waLink(atTr(a))}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><a class="btn" href="#record">سجلي وتحليلي</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div><p class="sendnote">يمكنك إرسال نتيجتك إلى مدرب ${TRK[atTr(a)].subj}${CFG[AUTH[atTr(a)]]?` (${CFG[AUTH[atTr(a)]]})`:''} ليراجعها معك. اضغط «إرسال التقرير عبر واتساب»، فيُفتح واتساب برسالة جاهزة إلى مدرب المادة، ثم اضغط إرسال.</p></div></div>
+   <div class="row"><a class="btn wa" href="${waLink(atTr(a))}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><a class="btn" href="#record">سجلي وتحليلي</a><a class="btn gold" href="#plan">خطتي القادمة</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div><p class="sendnote">يمكنك إرسال نتيجتك إلى مدرب ${TRK[atTr(a)].subj}${CFG[AUTH[atTr(a)]]?` (${CFG[AUTH[atTr(a)]]})`:''} ليراجعها معك. اضغط «إرسال التقرير عبر واتساب»، فيُفتح واتساب برسالة جاهزة إلى مدرب المادة، ثم اضغط إرسال.</p></div></div>
    <div class="split" style="margin-top:22px"><div><h3>${uw?'النتيجة حسب الوحدة':'النتيجة حسب المجال'}</h3><div class="bars">${types.map(([k,[c,n]])=>bar(k,c,n)).join('')}</div></div>
    <div><h3>${uw?'وحدات تحتاج مراجعة في هذا الاختبار':'مهارات تحتاج مراجعة في هذا الاختبار'}</h3>${skills.length?`<div class="weak">${skills.slice(0,5).map(s=>`<div class="w ${s.p>=50?'m':''}"><b>${esc(s.k)}</b>أجبت صحيحاً عن ${ar(s.c)} من ${ar(s.n)}<div class="tip">${md(tipOf(s.k))}</div></div>`).join('')}</div>`:'<p>أجبت عن جميع الأسئلة إجابة صحيحة.</p>'}</div></div>
   </div>
@@ -1636,6 +1790,7 @@ function record(){if(!recTr||!inMyTrack(recTr)){const l=[...DB.attempts].reverse
    <p class="small" style="margin:8px 0 0">لتعديل الاسم أو الجوال أو الصف أو المدينة تواصل مع مشرف المنصة. <a href="#spass">تغيير كلمة المرور</a></p>
    <div class="row" style="margin-top:12px"><a class="btn wa" id="sWa" href="${waLink(recTr)}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><button id="sCopy">نسخ التقرير</button><span class="small" id="sMsg"></span></div>
    <p class="small" style="margin:8px 0 0">يُفتح واتساب برسالة جاهزة فيها نتائجك في ${TRK[recTr].name} إلى مدرب المادة، وتضغط أنت زر الإرسال. لإرسال مادة أخرى اخترها من الأزرار بالأسفل.</p></div>
+  <div style="margin-top:18px">${reminderBanner()}${planBox()}</div>
   <div class="tabs" style="margin-top:18px">${mySubjects().map(k=>`<button data-tr="${k}" class="${recTr===k?'on':''}">${TRK[k].name}</button>`).join('')}</div>
   ${!s?`<div class="card" style="margin-top:18px;text-align:center"><h3>لا توجد نتائج بعد في ${TRK[recTr].name}</h3><p>ابدأ أول اختبار، وسيظهر هنا تحليل أدائك ونقاط ضعفك.</p><a class="btn pri" href="#tests">اذهب إلى الاختبارات</a></div>`:`
   <div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.done)} / ${ar(TL.length)}</b><span>اختبارات مختلفة</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div></div>
@@ -1663,6 +1818,7 @@ function record(){if(!recTr||!inMyTrack(recTr)){const l=[...DB.attempts].reverse
     if(wrapEl)wrapEl.insertAdjacentHTML('beforeend',`<div class="card" style="margin-top:20px"><h3>نتائجي المحفوظة في المنصة</h3><p class="small">كل نتائجك المرسلة بحسابك، حتى من أجهزة أخرى أو قبل إنشاء الحساب برقم الجوال نفسه.</p><div class="scroll"><table class="rv"><tr><th>التاريخ</th><th>المادة</th><th>الاختبار</th><th>الدرجة</th><th>النسبة</th></tr>${DB.history.filter(h=>mySubjects().some(k=>TRK[k].name===h.track)).map(h=>`<tr><td dir="ltr">${esc(h.time)}</td><td>${esc(h.track)}</td><td>${esc(h.test)}</td><td dir="ltr">${esc(h.score)}</td><td>${h.pct==null?'—':ar(h.pct)+'٪'}</td></tr>`).join('')}</table></div></div>`)}
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{lastResult=+b.dataset.v;go('result')});
   document.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>{recTr=b.dataset.tr;record()});
+  bindPlan(record);
   $('sClear')&&($('sClear').onclick=()=>modal('<h3>مسح السجل؟</h3><p>ستُحذف جميع نتائجك المحفوظة على هذا الجهاز نهائياً.</p>',[['رجوع'],['مسح السجل','pri',()=>{DB.attempts=[];saveDB();lastResult=null;record()}]]))}
 
 /* ================= الأدوات ================= */
