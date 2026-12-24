@@ -302,6 +302,398 @@ function planView(){$('view').innerHTML=`<section class="band"><div class="wrap"
 
 /* ================= المشرف والمدربون ================= */
 /* دخول المشرف والمدربين. التحقق من كلمة المرور يتم في سكربت Google (google-sheet/Code.gs)، ولا تُحفظ كلمات المرور في ملفات المنصة. */
+
+/* ================= مكتبة ملفات PDF والاشتراك =================
+   التصميم جاهز للمجاني و«الأول بلس»، لكن الإلزام مقفول في فترة الانتشار:
+   كل محتوى حالي مفتوح، ولا أسعار ولا قفل. رابط ملف «بلس» لا يصل إلى
+   صفحة الطالب في القائمة؛ يبقى في الخادم ويُفتح برمز مؤقت عند الطلب. */
+const ACCESS_FREE='مجاني',ACCESS_PLUS='الأول بلس';
+const accessOf=v=>String(v||'').trim()===ACCESS_PLUS?ACCESS_PLUS:ACCESS_FREE;
+const accessBadge=v=>accessOf(v)===ACCESS_PLUS
+  ?'<span class="bdg plusbdg">🔒 الأول بلس</span>'
+  :'<span class="bdg ok">مجاني</span>';
+const accessOpenNote=v=>accessOf(v)===ACCESS_PLUS
+  ?'<span class="small accessnote">مفتوح لك الآن في فترة الانتشار، دون اشتراك.</span>':'';
+let PDFS=load('alawal-pdfs',null),pdfFilter={subject:'',access:'',q:''};
+async function getPdfs(force){
+  if(!force&&PDFS&&Date.now()-PDFS.t<5*60000)return PDFS.list||[];
+  try{const j=await api('pdfs');PDFS={t:Date.now(),list:j.pdfs||[],enforcement:!!j.enforcement};
+    save('alawal-pdfs',PDFS);return PDFS.list}
+  catch(e){if(PDFS)return PDFS.list||[];throw e}}
+function pdfCard(p){
+  const plus=accessOf(p.access)===ACCESS_PLUS;
+  return `<article class="tcard pdfcard ${esc(p.subject||'')} ${plus?'pluscard':''}">
+   <div class="pdficon" aria-hidden="true">${plus?'🔒':'📄'}</div>
+   <span class="trb">${esc(TRK[p.subject]?TRK[p.subject].name:(p.track||''))}${p.unit?' · '+esc(p.unit):''}</span>
+   <h3>${esc(p.title)}</h3>
+   ${p.desc?`<span class="meta">${esc(p.desc)}</span>`:''}
+   <div class="row accessrow">${accessBadge(p.access)}${p.by?`<span class="small">إعداد ${esc(p.by)}</span>`:''}</div>
+   ${accessOpenNote(p.access)}
+   ${plus
+     ?`<button class="gold" data-pdf-open="${esc(p.id)}">افتح الملف الآن</button>`
+     :`<a class="btn pri" href="${esc(p.url||'#')}" target="_blank" rel="noopener">افتح ملف PDF</a>`}
+  </article>`}
+const pdfPreviewCard=`<article class="tcard pdfcard pluscard pdfpreview" aria-label="معاينة تصميم بطاقة الأول بلس">
+  <div class="pdficon" aria-hidden="true">🔒</div>
+  <span class="trb">معاينة تصميم فقط</span><h3>ملخص شرح ضمن «الأول بلس»</h3>
+  <span class="meta">هكذا ستظهر بطاقة الملف المدفوع لاحقاً. ليست ملفاً حقيقياً، ولا يوجد أي قفل مفعّل الآن.</span>
+  <div class="row accessrow"><span class="bdg plusbdg">🔒 الأول بلس</span><span class="bdg warn">قريباً</span></div>
+  <button type="button" disabled>الباقات قريباً</button></article>`;
+async function pdfsView(){
+  const V=$('view');
+  V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['ملفات PDF'])}
+   <h2>مكتبة الشروحات PDF</h2>
+   <p class="small">ملخصات وملفات شرح من مدربي المنصة. كل الملفات مفتوحة الآن في فترة الانتشار، المجاني منها و«الأول بلس» على السواء، دون بطاقة دفع ودون اشتراك.</p>
+   <p class="loading">جارٍ تحميل الملفات...</p></div></section>`;
+  let list=[],err='';
+  try{list=await getPdfs()}catch(e){err=e.message}
+  if(location.hash.slice(1)!=='pdfs')return;
+  list=(list||[]).filter(p=>inMyTrack(p.subject));
+  const paint=()=>{
+    const q=pdfFilter.q.trim();
+    const rows=list.filter(p=>(!pdfFilter.subject||p.subject===pdfFilter.subject)
+      &&(!pdfFilter.access||accessOf(p.access)===pdfFilter.access)
+      &&(!q||(p.title+' '+(p.unit||'')+' '+(p.desc||'')).includes(q)));
+    V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['ملفات PDF'])}
+     <h2>مكتبة الشروحات PDF</h2>
+     <p class="small">ملخصات وملفات شرح من مدربي المنصة. كل الملفات مفتوحة الآن في فترة الانتشار، المجاني منها و«الأول بلس» على السواء، دون بطاقة دفع ودون اشتراك.</p>
+     ${err?`<div class="card"><p class="err">تعذّر تحميل قائمة الملفات من الخادم. ${esc(err)}</p><p class="small">إذا ظهرت هذه الرسالة بعد تحديث المنصة، فالخادم يحتاج نشر النسخة الجديدة من سكربت Google مرة واحدة.</p></div>`:''}
+     <div class="sfilter pdffilters">
+      <label>المادة<select id="pdfSub"><option value="">كل مواد مساري</option>${mySubjects().map(t=>`<option value="${t}" ${pdfFilter.subject===t?'selected':''}>${TRK[t].name}</option>`).join('')}</select></label>
+      <label>نوع الوصول<select id="pdfAcc"><option value="">الكل</option><option ${pdfFilter.access===ACCESS_FREE?'selected':''}>${ACCESS_FREE}</option><option ${pdfFilter.access===ACCESS_PLUS?'selected':''}>${ACCESS_PLUS}</option></select></label>
+      <label>بحث<input id="pdfQ" value="${esc(pdfFilter.q)}" placeholder="عنوان الملف أو الوحدة"></label>
+     </div>
+     <p class="small">${rows.length?ar(rows.length)+' ملفاً معتمداً في مسارك':'لا توجد ملفات PDF معتمدة في مسارك بعد. يضيفها المدربون من لوحتهم، ويعتمد المشرف ملفات «الأول بلس» قبل ظهورها.'}</p>
+     <div class="grid pdfgrid">${rows.map(pdfCard).join('')}${pdfPreviewCard}</div>
+     ${rightsNote}
+    </div></section>`;
+    $('pdfSub').onchange=e=>{pdfFilter.subject=e.target.value;paint()};
+    $('pdfAcc').onchange=e=>{pdfFilter.access=e.target.value;paint()};
+    $('pdfQ').oninput=e=>{pdfFilter.q=e.target.value;const v=e.target.value,pos=e.target.selectionStart;paint();const i=$('pdfQ');i.focus();i.setSelectionRange(pos,pos)};
+    V.querySelectorAll('[data-pdf-open]').forEach(b=>b.onclick=async()=>{
+      const old=b.textContent;b.disabled=true;b.textContent='جارٍ تجهيز الملف...';
+      try{const j=await api('pdfOpen',{id:b.dataset.pdfOpen});
+        if(!j.url)throw new Error('لم يصل رابط الملف من الخادم');
+        window.open(j.url,'_blank','noopener');b.disabled=false;b.textContent=old}
+      catch(e){b.disabled=false;b.textContent=old;
+        modal(`<h3>تعذّر فتح الملف</h3><p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}})};
+  paint()}
+
+/* ملفات PDF في لوحة المشرف والمدرب: المدرب يضيف مادته، والمشرف يعتمد «بلس» */
+async function pdfTab(){
+  const B=$('sBody'),u=staffS().user,adm=isAdmin();
+  const subs=TRL.filter(t=>adm||u.tracks.includes(TRK[t].name));
+  if(!SF.pdfSubject||!subs.includes(SF.pdfSubject))SF.pdfSubject=subs[0]||'';
+  if(!SF.pdfs){B.innerHTML='<p class="loading">جارٍ تحميل ملفات PDF...</p>';
+    try{SF.pdfs=(await api('pdfListStaff')).pdfs||[]}catch(e){return staffErr(e.message)}}
+  const L=SF.pdfs.filter(p=>p.subject===SF.pdfSubject);
+  const stBadge=s=>s==='معتمد'?'<span class="bdg ok">معتمد</span>':s==='مرفوض'?'<span class="bdg bad">مرفوض</span>':'<span class="bdg warn">بانتظار الاعتماد</span>';
+  B.innerHTML=`<div class="sfilter"><label>المادة<select id="pdfStaffSub">${subs.map(t=>`<option value="${t}" ${t===SF.pdfSubject?'selected':''}>${TRK[t].name}</option>`).join('')}</select></label>
+    <div class="row"><button class="pri" id="pdfNew">إضافة ملف PDF</button></div></div>
+   <p class="small">ضع رابط ملف PDF من Google Drive. الملف المجاني يفتح برابطه مباشرة. ملف «الأول بلس» يبقى رابطه في الخادم فقط ولا يظهر في قائمة الطالب، ويحتاج اعتماد المشرف قبل ظهوره. الإلزام مقفول الآن، فالمعتمد من «بلس» مفتوح للطلاب في فترة الانتشار.</p>
+   <div id="pdfForm"></div>
+   ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الترتيب</th><th>الوحدة أو الفصل</th><th>عنوان الملف</th><th>الوصول</th><th>الاعتماد</th><th>أضافه</th><th></th></tr></thead><tbody>
+    ${L.map(p=>`<tr><td>${ar(p.order||0)}</td><td>${esc(p.unit||'')}</td><td style="white-space:normal">${esc(p.title)}${p.desc?`<br><small class="small">${esc(p.desc)}</small>`:''}</td>
+     <td>${accessBadge(p.access)}</td><td>${stBadge(p.status)}</td><td>${esc(p.byName||p.by||'')}</td>
+     <td>${adm&&p.status!=='معتمد'?`<button class="sm" data-pdf-approve="${esc(p.id)}">اعتماد</button> `:''}${adm&&p.status!=='مرفوض'?`<button class="sm" data-pdf-reject="${esc(p.id)}">رفض</button> `:''}<button class="sm" data-pdf-edit="${esc(p.id)}">تعديل</button> <button class="sm" data-pdf-del="${esc(p.id)}">حذف</button></td></tr>`).join('')}
+   </tbody></table></div>`:'<p>لا توجد ملفات PDF في هذه المادة بعد.</p>'}`;
+  $('pdfStaffSub').onchange=e=>{SF.pdfSubject=e.target.value;SF.pdfEdit=null;pdfTab()};
+  $('pdfNew').onclick=()=>{const last=L.length?Math.max(...L.map(p=>+p.order||0)):0;
+    SF.pdfEdit={id:'',subject:SF.pdfSubject,unit:'',title:'',desc:'',url:'',access:ACCESS_FREE,status:adm?'معتمد':'بانتظار الاعتماد',order:last+1};pdfForm()};
+  B.querySelectorAll('[data-pdf-edit]').forEach(b=>b.onclick=()=>{SF.pdfEdit=Object.assign({},SF.pdfs.find(p=>String(p.id)===b.dataset.pdfEdit));pdfForm()});
+  const setStatus=async(id,status,btn)=>{btn.disabled=true;
+    try{await api('pdfSave',{pdf:{id,statusOnly:true,status}});SF.pdfs=null;PDFS=null;save('alawal-pdfs',null);pdfTab()}
+    catch(e){btn.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}};
+  B.querySelectorAll('[data-pdf-approve]').forEach(b=>b.onclick=()=>setStatus(b.dataset.pdfApprove,'معتمد',b));
+  B.querySelectorAll('[data-pdf-reject]').forEach(b=>b.onclick=()=>setStatus(b.dataset.pdfReject,'مرفوض',b));
+  B.querySelectorAll('[data-pdf-del]').forEach(b=>b.onclick=()=>{const p=SF.pdfs.find(x=>String(x.id)===b.dataset.pdfDel);
+    modal(`<h3>حذف ملف PDF</h3><p>سيُحذف «${esc(p.title)}» من المكتبة. الملف نفسه يبقى في Google Drive.</p>`,[['رجوع'],['حذف','pri',async()=>{
+      try{await api('pdfDelete',{id:p.id});SF.pdfs=null;PDFS=null;save('alawal-pdfs',null);pdfTab()}
+      catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]])});
+  if(SF.pdfEdit)pdfForm()}
+function pdfForm(){
+  const v=SF.pdfEdit,box=$('pdfForm'),adm=isAdmin();if(!box)return;
+  box.innerHTML=`<form class="card ufm" id="pdfF" novalidate><h3>${v.id?'تعديل ملف PDF':'إضافة ملف PDF في '+esc(TRK[v.subject].name)}</h3>
+   <div class="form">
+    <label>عنوان الملف<input id="pdfTitle" value="${esc(v.title||'')}" placeholder="مثال: ملخص قوانين نيوتن"></label>
+    <label>الوحدة أو الفصل (اختياري)<input id="pdfUnit" value="${esc(v.unit||'')}"></label>
+    <label>وصف مختصر (اختياري)<input id="pdfDesc" value="${esc(v.desc||'')}" placeholder="ماذا سيجد الطالب في الملف؟"></label>
+    <label>رابط Google Drive<input id="pdfUrl" dir="ltr" value="${esc(v.url||'')}" placeholder="https://drive.google.com/file/d/.../view"></label>
+    <label>نوع الوصول<select id="pdfAccess"><option ${accessOf(v.access)===ACCESS_FREE?'selected':''}>${ACCESS_FREE}</option><option ${accessOf(v.access)===ACCESS_PLUS?'selected':''}>${ACCESS_PLUS}</option></select></label>
+    <label>حالة الاعتماد<select id="pdfStatus" ${adm?'':'disabled'}>
+      ${['بانتظار الاعتماد','معتمد','مرفوض'].map(s=>`<option ${v.status===s?'selected':''}>${s}</option>`).join('')}</select>
+      ${adm?'':'<small class="small">المشرف يعتمد ملفات «الأول بلس» قبل ظهورها.</small>'}</label>
+    <label>الترتيب<input id="pdfOrd" type="number" min="0" dir="ltr" value="${esc(v.order||0)}"></label>
+   </div>
+   <p class="small">لملف «بلس» اجعل مشاركة Drive مقيدة قدر الإمكان وشاركه مع حساب المنصة حتى يستطيع الخادم تسليمه برمز مؤقت لاحقاً. لا تضع رابطاً عاماً وتتوقع حمايته.</p>
+   <p class="small err" id="pdfErr" role="alert"></p>
+   <div class="row"><button type="button" id="pdfCancel">إلغاء</button><button class="pri" type="submit" id="pdfSave">حفظ الملف</button></div></form>`;
+  $('pdfCancel').onclick=()=>{SF.pdfEdit=null;box.innerHTML=''};
+  $('pdfF').onsubmit=async e=>{e.preventDefault();const b=$('pdfSave'),er=$('pdfErr');
+    const pdf={id:v.id||'',subject:v.subject,title:$('pdfTitle').value.trim(),unit:$('pdfUnit').value.trim(),
+      desc:$('pdfDesc').value.trim(),url:$('pdfUrl').value.trim(),access:$('pdfAccess').value,
+      status:adm?$('pdfStatus').value:(v.status||'بانتظار الاعتماد'),order:+toEn($('pdfOrd').value)||0};
+    if(!pdf.title){er.textContent='اكتب عنوان الملف.';return}
+    if(!/drive\.google\.com|docs\.google\.com/.test(pdf.url)){er.textContent='ضع رابط ملف من Google Drive.';return}
+    b.disabled=true;b.textContent='جارٍ الحفظ...';er.textContent='';
+    try{const j=await api('pdfSave',{pdf});SF.pdfEdit=null;SF.pdfs=null;PDFS=null;save('alawal-pdfs',null);await pdfTab();
+      if(j.pending)modal('<h3>تم الحفظ</h3><p>الملف بانتظار اعتماد المشرف قبل ظهوره للطلاب.</p>',[['حسناً','pri']])}
+    catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ الملف'}};
+  box.scrollIntoView({block:'nearest'});$('pdfTitle').focus()}
+
+
+
+/* الأسعار والاشتراكات: إعدادات المشرف تظهر للطالب «مجاني الآن / قريباً»
+   حتى قرار التفعيل. لا دفع ولا خصم فعلي في فترة الانتشار. */
+const DEFAULT_PACKAGES_CLIENT=[
+ {id:'plus-qudrat',name:'الأول بلس · قدرات',scope:'قدرات',days:90,price:0,oldPrice:0,trialDays:0,status:'قريباً',currency:'ر.س',features:['ملفات PDF واختبارات بلس للقدرات','خطة مهارات وتحليل متقدم','تسجيلات وشروحات مختارة']},
+ {id:'plus-tahsili',name:'الأول بلس · تحصيلي',scope:'تحصيلي',days:90,price:0,oldPrice:0,trialDays:0,status:'قريباً',currency:'ر.س',features:['ملفات PDF واختبارات بلس للتحصيلي','خطة مهارات وتحليل متقدم','تسجيلات وشروحات مختارة']},
+ {id:'plus-both',name:'الأول بلس · شامل',scope:'قدرات وتحصيلي',days:90,price:0,oldPrice:0,trialDays:0,status:'قريباً',currency:'ر.س',features:['كل مواد القدرات والتحصيلي','ملفات واختبارات بلس كاملة','متابعة وتقارير أوسع']}];
+const money=(n,c)=>ar(Number(n||0).toLocaleString('en-US'))+' '+(c||'ر.س');
+async function subscriptionView(){
+  const V=$('view');
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:1100px">${crumbs(['اشتراكي'])}
+   <h2>اشتراكي</h2><p class="loading">جارٍ تحميل الباقات وحالة الاشتراك...</p></div></section>`;
+  let sub=null,pricing=null;
+  try{[sub,pricing]=await Promise.all([api('mySubscription'),api('pricingPublic')])}catch(e){}
+  if(location.hash.slice(1)!=='subscription')return;
+  const packages=(pricing&&pricing.packages&&pricing.packages.length)?pricing.packages:DEFAULT_PACKAGES_CLIENT;
+  const rules=(pricing&&pricing.rules)||{};
+  const ent=sub&&sub.entitlement;
+  const pkgCard=p=>`<article class="tcard pkgcard"><span class="trb">${esc(p.scope)} · ${ar(p.days||0)} يوماً</span><h3>${esc(p.name)}</h3>
+    <div class="pkgprice">${p.price?`<b>${money(p.price,p.currency)}</b>${p.oldPrice>p.price?`<s>${money(p.oldPrice,p.currency)}</s><span class="bdg warn">خصم ${ar(p.discountPercent||Math.round((1-p.price/p.oldPrice)*100))}٪</span>`:''}`:'<b>السعر يُعلن قريباً</b>'}</div>
+    ${p.trialDays?`<span class="small">تجربة ${ar(p.trialDays)} أيام عند الإطلاق</span>`:''}
+    <ul class="pkglist">${(p.features||[]).map(i=>`<li>${esc(i)}</li>`).join('')}</ul>
+    <span class="bdg ${p.status==='نشطة'?'ok':'warn'}">${esc(p.status||'قريباً')} · الدفع غير مفعل الآن</span></article>`;
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:1100px">${crumbs(['اشتراكي'])}
+   <h2>اشتراكي</h2>
+   <div class="card substatus">
+    <div><span class="bdg ok">مجاني الآن</span><h3 style="margin-top:8px">كل محتوى المنصة مفتوح لك</h3>
+    <p class="small">في فترة الانتشار لا دفع ولا بطاقة ولا قفل على الاختبارات أو ملفات PDF أو الشروحات أو البث. الأسعار والخصومات الظاهرة إعدادات تحضيرية، ولن يُخصم شيء.</p>
+    <p class="small">${esc(rules.freeLimits||'سيبقى جزء مجاني مفيد دائماً، ولن يُقفل محتوى حالي فجأة دون إعلان.')}</p></div>
+    <div class="subent"><b>حالة حق الوصول</b><span>${ent?esc(ent.plan||ACCESS_PLUS)+' · '+esc(ent.scope||'شامل')+(ent.endsAt?' · حتى '+esc(ent.endsAt):''):'لا يوجد اشتراك مدفوع مسجل، ولا تحتاجه الآن.'}</span>
+    <small>المسار الحالي: ${esc(studyTrackLabel(myTrack()))}</small></div>
+   </div>
+   <h3 style="margin-top:24px">باقات «الأول بلس»</h3>
+   <div class="grid pkggrid">${packages.map(pkgCard).join('')}</div>
+   <div class="split" style="margin-top:18px">
+    <div class="card"><h3>خصم الإخوة</h3>
+     <p class="small">إذا كان لك أخ أو أخت على المنصة، يُربط حساباكما بجوال ولي الأمر ويعتمد المشرف الربط قبل أي خصم، منعاً للتلاعب.</p>
+     <ul class="pkglist">
+      <li>الأخ أو الأخت الثاني: ${rules.siblingSecondPercent?ar(rules.siblingSecondPercent)+'٪':'يُعلن عند الإطلاق'}</li>
+      <li>الثالث فأكثر: ${rules.siblingThirdPercent?ar(rules.siblingThirdPercent)+'٪':'يُعلن عند الإطلاق'}</li>
+      ${rules.siblingMaxPercent?`<li>أقصى خصم للأسرة: ${ar(rules.siblingMaxPercent)}٪</li>`:''}
+     </ul>
+     <a class="btn wa" href="https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent('السلام عليكم، أنا طالب في منصة الأول ولي أخ/أخت على المنصة، وأريد ربط حسابينا لخصم الإخوة عند إطلاق الباقات.')}" target="_blank" rel="noopener">اطلب ربط الإخوة</a></div>
+    <div class="card"><h3>حاسبة تحضيرية</h3>
+     <div class="form">
+      <label>الباقة<select id="qPkg">${packages.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>
+      <label>عدد الإخوة على المنصة<select id="qSib"><option value="1">طالب واحد</option><option value="2">أخوان/أختان</option><option value="3">ثلاثة فأكثر</option></select></label>
+      <label>كود خصم (اختياري)<input id="qCoupon" dir="ltr" placeholder="CODE"></label>
+     </div>
+     <div class="row" style="margin-top:10px"><button class="pri" id="qGo">احسب تحضيرياً</button></div>
+     <p class="small" id="qOut">الحساب للتجربة فقط، والدفع غير مفعل.</p></div>
+   </div>
+   <div class="card" style="margin-top:18px"><h3>قبل أي دفع مستقبلاً</h3>
+    <ul class="pkglist">
+     ${rules.earlyBirdPercent?`<li>حجز مبكر: خصم ${ar(rules.earlyBirdPercent)}٪${rules.earlyBirdEndsAt?' حتى '+esc(rules.earlyBirdEndsAt):''}.</li>`:''}
+     ${rules.renewalDiscountPercent?`<li>خصم تجديد: ${ar(rules.renewalDiscountPercent)}٪.</li>`:''}
+     <li>الترقية بين الباقات: ${esc(rules.upgradeProration||'نعم')==='نعم'?'يُحتسب الفرق تناسبياً عن المدة المتبقية.':'تُعلن آليتها عند الإطلاق.'}</li>
+     <li>الاسترداد: ${esc(rules.refundPolicy||'تُعلن السياسة قبل تفعيل الدفع.')}${rules.refundDays?' المهلة المعدة: '+ar(rules.refundDays)+' أيام.':''}</li>
+     <li>${esc(rules.manualPaymentInstructions||'عند الإطلاق يكون التفعيل بعد تحقق المشرف من السداد.')}</li>
+     <li>${esc(rules.trialPolicy||'لا تبدأ تجربة مدفوعة تلقائياً دون موافقة.')}</li>
+    </ul>
+    <div class="row"><a class="btn" href="#pdfs">مكتبة ملفات PDF</a><a class="btn" href="#tests">الاختبارات</a></div></div>
+  </div></section>`;
+  $('qGo').onclick=async()=>{const b=$('qGo'),out=$('qOut');b.disabled=true;out.textContent='جارٍ الحساب...';
+    try{const j=await api('priceQuote',{packageId:$('qPkg').value,siblingCount:+$('qSib').value,couponCode:$('qCoupon').value.trim()});
+      out.innerHTML=`السعر المعد: <b>${money(j.base,j.currency)}</b> · الخصم التحضيري: <b>${money(j.discount,j.currency)}</b> (${ar(j.appliedPercent||0)}٪) · الإجمالي التحضيري: <b>${money(j.total,j.currency)}</b><br>${esc(j.note||'')}`}
+    catch(e){out.innerHTML='<span class="err">'+esc(e.message)+'</span>'}
+    b.disabled=false}}
+
+/* لوحة الأسعار والاشتراكات: للمشرف فقط، والمدرب لا يرى المالية */
+async function pricingTab(){
+  const B=$('sBody');
+  if(!isAdmin()){B.innerHTML='<div class="card"><p class="err">إعدادات الأسعار والاشتراكات للمشرف فقط.</p></div>';return}
+  if(!SF.pricing){B.innerHTML='<p class="loading">جارٍ تحميل الأسعار والاشتراكات...</p>';
+    try{SF.pricing=await api('pricingAdmin')}catch(e){return staffErr(e.message)}}
+  const P=SF.pricing,r=P.rules||{};
+  const reload=async()=>{SF.pricing=null;SF.pkgEdit=null;SF.couponEdit=null;SF.siblingEdit=null;SF.entEdit=null;await pricingTab()};
+  const scopeOpts=sel=>['قدرات','تحصيلي','قدرات وتحصيلي'].map(x=>`<option ${x===sel?'selected':''}>${x}</option>`).join('');
+  B.innerHTML=`
+   <div class="card" style="margin-bottom:16px"><span class="bdg warn">الدفع والإلزام مقفولان</span>
+    <h3 style="margin-top:8px">الأسعار والاشتراكات — تحضير فقط</h3>
+    <p class="small">عدّل الباقات والأسعار والخصومات وخصم الإخوة والكوبونات والسياسات من هنا. الطالب يرى «مجاني الآن / قريباً» ولا يُقفل محتوى ولا يُطلب دفع حتى قرار تفعيل صريح بعد اعتماد الأسعار.</p></div>
+
+   <div class="row" style="justify-content:space-between"><h3>الباقات</h3><button class="pri" id="pkgNew">باقة جديدة</button></div>
+   <div id="pkgForm"></div>
+   <div class="tscroll"><table class="stbl"><thead><tr><th>الباقة</th><th>النطاق</th><th>المدة</th><th>السعر</th><th>قبل الخصم</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>
+   ${(P.packages||[]).map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.scope)}</td><td>${ar(p.days)} يوماً</td><td>${money(p.price,p.currency)}</td><td>${p.oldPrice?money(p.oldPrice,p.currency):'—'}</td><td>${p.trialDays?ar(p.trialDays)+' أيام':'—'}</td><td><span class="bdg ${p.status==='نشطة'?'ok':'warn'}">${esc(p.status)}</span></td>
+    <td><button class="sm" data-pkg-edit="${esc(p.id)}">تعديل</button> <button class="sm" data-pkg-del="${esc(p.id)}">حذف</button></td></tr>`).join('')}
+   </tbody></table></div>
+
+   <form class="card ufm" id="rulesF" style="margin-top:22px"><h3>قواعد الخصم والسياسات</h3>
+    <div class="form">
+     <label>العملة<input id="rCurrency" value="${esc(r.currency||'ر.س')}"></label>
+     <label>خصم الأخ الثاني ٪<input id="rSib2" type="number" min="0" max="100" dir="ltr" value="${esc(r.siblingSecondPercent||0)}"></label>
+     <label>خصم الثالث فأكثر ٪<input id="rSib3" type="number" min="0" max="100" dir="ltr" value="${esc(r.siblingThirdPercent||0)}"></label>
+     <label>أقصى خصم إخوة ٪<input id="rSibMax" type="number" min="0" max="100" dir="ltr" value="${esc(r.siblingMaxPercent||0)}"></label>
+     <label>اعتماد المشرف لربط الإخوة<select id="rSibApproval"><option ${r.siblingRequiresApproval!=='لا'?'selected':''}>نعم</option><option ${r.siblingRequiresApproval==='لا'?'selected':''}>لا</option></select></label>
+     <label>طريقة ربط الإخوة<input id="rSibLink" value="${esc(r.siblingLinkBy||'')}"></label>
+     <label>خصم الحجز المبكر ٪<input id="rEarly" type="number" min="0" max="100" dir="ltr" value="${esc(r.earlyBirdPercent||0)}"></label>
+     <label>انتهاء الحجز المبكر<input id="rEarlyEnds" type="date" dir="ltr" value="${esc(String(r.earlyBirdEndsAt||'').slice(0,10))}"></label>
+     <label>خصم التجديد ٪<input id="rRenewal" type="number" min="0" max="100" dir="ltr" value="${esc(r.renewalDiscountPercent||0)}"></label>
+     <label>الترقية تناسبياً<select id="rProration"><option ${r.upgradeProration!=='لا'?'selected':''}>نعم</option><option ${r.upgradeProration==='لا'?'selected':''}>لا</option></select></label>
+     <label>مهلة الاسترداد (يوم)<input id="rRefundDays" type="number" min="0" max="365" dir="ltr" value="${esc(r.refundDays||0)}"></label>
+     <label>جمع الكوبون مع خصومات أخرى<input id="rStacking" value="${esc(r.couponStacking||'')}"></label>
+    </div>
+    <label class="blab">سياسة الاسترداد<textarea id="rRefund" rows="2">${esc(r.refundPolicy||'')}</textarea></label>
+    <label class="blab">تعليمات الدفع اليدوي والتفعيل<textarea id="rManual" rows="2">${esc(r.manualPaymentInstructions||'')}</textarea></label>
+    <label class="blab">حدود المجاني<textarea id="rFree" rows="2">${esc(r.freeLimits||'')}</textarea></label>
+    <label class="blab">سياسة التجربة<textarea id="rTrial" rows="2">${esc(r.trialPolicy||'')}</textarea></label>
+    <p class="small">إلزام الدفع: <b>مقفول</b> في فترة الانتشار، ولا يُفتح من هذه الصفحة.</p>
+    <p class="small err" id="rulesErr"></p>
+    <button class="pri" type="submit" id="rulesSave">حفظ القواعد والسياسات</button></form>
+
+   <div class="row" style="justify-content:space-between;margin-top:22px"><h3>كوبونات الخصم</h3><button class="pri" id="couponNew">كوبون جديد</button></div>
+   <div id="couponForm"></div>
+   ${(P.coupons||[]).length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الكود</th><th>الخصم</th><th>النطاق</th><th>الاستخدام</th><th>الصلاحية</th><th>الحالة</th><th></th></tr></thead><tbody>
+   ${P.coupons.map(c=>`<tr><td dir="ltr">${esc(c.code)}</td><td>${c.type==='نسبة'?ar(c.value)+'٪':money(c.value,r.currency)}</td><td>${esc(c.scope)}</td><td>${ar(c.used)}${c.maxUses?' / '+ar(c.maxUses):''}</td><td>${esc(c.startsAt||'')} ← ${esc(c.endsAt||'')}</td><td><span class="bdg ${c.status==='نشط'?'ok':'warn'}">${esc(c.status)}</span></td>
+    <td><button class="sm" data-coupon-edit="${esc(c.id)}">تعديل</button> <button class="sm" data-coupon-del="${esc(c.id)}">حذف</button></td></tr>`).join('')}
+   </tbody></table></div>`:'<p class="small">لا توجد كوبونات بعد.</p>'}
+
+   <div class="row" style="justify-content:space-between;margin-top:22px"><h3>روابط الإخوة</h3><button class="pri" id="siblingNew">ربط طالب بولي أمر</button></div>
+   <p class="small">يُربط الإخوة بجوال ولي الأمر نفسه، ولا يُحتسب خصم إلا للروابط المعتمدة من المشرف.</p>
+   <div id="siblingForm"></div>
+   ${(P.siblings||[]).length?`<div class="tscroll"><table class="stbl"><thead><tr><th>جوال ولي الأمر</th><th>الطالب</th><th>جوال الطالب</th><th>الصلة</th><th>الحالة</th><th></th></tr></thead><tbody>
+   ${P.siblings.map(x=>`<tr><td dir="ltr">${esc(x.parentPhone)}</td><td>${esc(x.username||'')}</td><td dir="ltr">${esc(x.phone||'')}</td><td>${esc(x.relation)}</td><td><span class="bdg ${x.status==='معتمد'?'ok':x.status==='مرفوض'?'bad':'warn'}">${esc(x.status)}</span></td>
+    <td>${x.status!=='معتمد'?`<button class="sm" data-sib-approve="${esc(x.id)}">اعتماد</button> `:''}<button class="sm" data-sib-edit="${esc(x.id)}">تعديل</button> <button class="sm" data-sib-del="${esc(x.id)}">حذف</button></td></tr>`).join('')}
+   </tbody></table></div>`:'<p class="small">لا توجد روابط إخوة بعد.</p>'}
+
+   <div class="row" style="justify-content:space-between;margin-top:22px"><h3>تفعيل اشتراك يدوي</h3><button class="pri" id="entNew">تفعيل طالب</button></div>
+   <p class="small">للتفعيل بعد سداد خارج المنصة مستقبلاً. تسجيل اشتراك الآن لا يقفل شيئاً ولا يطلب دفعاً من الطالب.</p>
+   <div id="entForm"></div>
+   ${(P.entitlements||[]).length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الطالب</th><th>الباقة</th><th>النطاق</th><th>البدء</th><th>الانتهاء</th><th>الحالة</th><th>مرجع السداد</th><th></th></tr></thead><tbody>
+   ${P.entitlements.map(x=>`<tr><td>${esc(x.username||x.phone)}</td><td>${esc(x.plan)}</td><td>${esc(x.scope)}</td><td>${esc(x.startsAt||'')}</td><td>${esc(x.endsAt||'')}</td><td>${esc(x.status)}</td><td>${esc(x.paymentRef||'')}</td>
+    <td><button class="sm" data-ent-edit="${esc(x.id)}">تعديل</button></td></tr>`).join('')}
+   </tbody></table></div>`:'<p class="small">لا توجد اشتراكات مسجلة بعد.</p>'}
+
+   <h3 style="margin-top:22px">سجل تعديلات الأسعار</h3>
+   ${(P.audit||[]).length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الوقت</th><th>المشرف</th><th>الإجراء</th><th>العنصر</th><th>التفاصيل</th></tr></thead><tbody>
+   ${P.audit.map(a=>`<tr><td>${esc(String(a.time||'').slice(0,16).replace('T',' '))}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td>${esc(a.entity)}</td><td style="white-space:normal">${esc(a.details)}</td></tr>`).join('')}
+   </tbody></table></div>`:'<p class="small">لا تعديلات مسجلة بعد.</p>'}`;
+
+  const confirmDel=(title,body,fn)=>modal(`<h3>${title}</h3><p>${body}</p>`,[['رجوع'],['حذف','pri',async()=>{
+    try{await fn();await reload()}catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]]);
+  $('pkgNew').onclick=()=>{SF.pkgEdit={id:'',name:'',scope:'قدرات وتحصيلي',days:90,price:0,oldPrice:0,trialDays:0,status:'قريباً',sort:(P.packages||[]).length+1,currency:r.currency||'ر.س',features:[]};packageForm(scopeOpts,reload)};
+  B.querySelectorAll('[data-pkg-edit]').forEach(b=>b.onclick=()=>{SF.pkgEdit=Object.assign({},P.packages.find(p=>String(p.id)===b.dataset.pkgEdit));packageForm(scopeOpts,reload)});
+  B.querySelectorAll('[data-pkg-del]').forEach(b=>b.onclick=()=>confirmDel('حذف باقة','سيُحذف إعداد الباقة من الأسعار التحضيرية.',()=>api('packageDelete',{id:b.dataset.pkgDel})));
+  $('rulesF').onsubmit=async e=>{e.preventDefault();const btn=$('rulesSave');btn.disabled=true;
+    try{await api('pricingRulesSave',{rules:{
+      currency:$('rCurrency').value.trim(),siblingSecondPercent:$('rSib2').value,siblingThirdPercent:$('rSib3').value,
+      siblingMaxPercent:$('rSibMax').value,siblingRequiresApproval:$('rSibApproval').value,siblingLinkBy:$('rSibLink').value.trim(),
+      earlyBirdPercent:$('rEarly').value,earlyBirdEndsAt:$('rEarlyEnds').value,renewalDiscountPercent:$('rRenewal').value,
+      upgradeProration:$('rProration').value,refundDays:$('rRefundDays').value,couponStacking:$('rStacking').value.trim(),
+      refundPolicy:$('rRefund').value.trim(),manualPaymentInstructions:$('rManual').value.trim(),
+      freeLimits:$('rFree').value.trim(),trialPolicy:$('rTrial').value.trim()}});
+      await reload();modal('<h3>تم الحفظ</h3><p>حُفظت قواعد الخصم والسياسات، والدفع ما زال مقفولاً.</p>',[['حسناً','pri']])}
+    catch(x){$('rulesErr').textContent=x.message;btn.disabled=false}};
+  $('couponNew').onclick=()=>{SF.couponEdit={id:'',code:'',type:'نسبة',value:10,scope:'قدرات وتحصيلي',maxUses:0,startsAt:'',endsAt:'',status:'موقوف',note:''};couponForm(scopeOpts,reload)};
+  B.querySelectorAll('[data-coupon-edit]').forEach(b=>b.onclick=()=>{SF.couponEdit=Object.assign({},P.coupons.find(c=>String(c.id)===b.dataset.couponEdit));couponForm(scopeOpts,reload)});
+  B.querySelectorAll('[data-coupon-del]').forEach(b=>b.onclick=()=>confirmDel('حذف كوبون','سيُحذف الكوبون نهائياً من الإعدادات.',()=>api('couponDelete',{id:b.dataset.couponDel})));
+  $('siblingNew').onclick=()=>{SF.siblingEdit={id:'',parentPhone:'',username:'',phone:'',relation:'أخ/أخت',status:'بانتظار الاعتماد',note:''};siblingForm(reload)};
+  B.querySelectorAll('[data-sib-edit]').forEach(b=>b.onclick=()=>{SF.siblingEdit=Object.assign({},P.siblings.find(x=>String(x.id)===b.dataset.sibEdit));siblingForm(reload)});
+  B.querySelectorAll('[data-sib-approve]').forEach(b=>b.onclick=async()=>{const x=P.siblings.find(y=>String(y.id)===b.dataset.sibApprove);b.disabled=true;
+    try{await api('siblingSave',{sibling:Object.assign({},x,{status:'معتمد'})});await reload()}
+    catch(e){b.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}});
+  B.querySelectorAll('[data-sib-del]').forEach(b=>b.onclick=()=>confirmDel('حذف ربط إخوة','سيُحذف ربط الطالب بولي الأمر.',()=>api('siblingDelete',{id:b.dataset.sibDel})));
+  $('entNew').onclick=()=>{SF.entEdit={id:'',username:'',phone:'',plan:ACCESS_PLUS,scope:'قدرات وتحصيلي',startsAt:'',endsAt:'',status:'نشط',source:'تفعيل يدوي',paymentRef:'',note:''};entitlementForm(scopeOpts,reload)};
+  B.querySelectorAll('[data-ent-edit]').forEach(b=>b.onclick=()=>{SF.entEdit=Object.assign({},P.entitlements.find(x=>String(x.id)===b.dataset.entEdit));entitlementForm(scopeOpts,reload)});
+  if(SF.pkgEdit)packageForm(scopeOpts,reload);
+  if(SF.couponEdit)couponForm(scopeOpts,reload);
+  if(SF.siblingEdit)siblingForm(reload);
+  if(SF.entEdit)entitlementForm(scopeOpts,reload)}
+function packageForm(scopeOpts,reload){
+  const v=SF.pkgEdit,box=$('pkgForm');if(!box)return;
+  box.innerHTML=`<form class="card ufm" id="pkgF"><h3>${v.id?'تعديل باقة':'باقة جديدة'}</h3><div class="form">
+   <label>اسم الباقة<input id="pkgName" value="${esc(v.name||'')}"></label>
+   <label>النطاق<select id="pkgScope">${scopeOpts(v.scope)}</select></label>
+   <label>المدة (يوم)<input id="pkgDays" type="number" min="1" max="730" dir="ltr" value="${esc(v.days||90)}"></label>
+   <label>السعر<input id="pkgPrice" type="number" min="0" step="0.01" dir="ltr" value="${esc(v.price||0)}"></label>
+   <label>السعر قبل الخصم<input id="pkgOld" type="number" min="0" step="0.01" dir="ltr" value="${esc(v.oldPrice||0)}"></label>
+   <label>أيام التجربة<input id="pkgTrial" type="number" min="0" max="90" dir="ltr" value="${esc(v.trialDays||0)}"></label>
+   <label>الحالة<select id="pkgStatus">${['قريباً','نشطة','موقوفة'].map(x=>`<option ${v.status===x?'selected':''}>${x}</option>`).join('')}</select></label>
+   <label>العملة<input id="pkgCurrency" value="${esc(v.currency||'ر.س')}"></label>
+   <label>الترتيب<input id="pkgSort" type="number" dir="ltr" value="${esc(v.sort||0)}"></label></div>
+   <label class="blab">المزايا (سطر لكل ميزة)<textarea id="pkgFeatures" rows="4">${esc((v.features||[]).join('\n'))}</textarea></label>
+   <p class="small err" id="pkgErr"></p><div class="row"><button type="button" id="pkgCancel">إلغاء</button><button class="pri">حفظ الباقة</button></div></form>`;
+  $('pkgCancel').onclick=()=>{SF.pkgEdit=null;box.innerHTML=''};
+  $('pkgF').onsubmit=async e=>{e.preventDefault();
+    try{await api('packageSave',{package:{id:v.id||'',name:$('pkgName').value.trim(),scope:$('pkgScope').value,
+      days:+$('pkgDays').value,price:+$('pkgPrice').value,oldPrice:+$('pkgOld').value,trialDays:+$('pkgTrial').value,
+      status:$('pkgStatus').value,currency:$('pkgCurrency').value.trim(),sort:+$('pkgSort').value,
+      features:$('pkgFeatures').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}});await reload()}
+    catch(x){$('pkgErr').textContent=x.message}};
+  box.scrollIntoView({block:'nearest'});$('pkgName').focus()}
+function couponForm(scopeOpts,reload){
+  const v=SF.couponEdit,box=$('couponForm');if(!box)return;
+  box.innerHTML=`<form class="card ufm" id="couponF"><h3>${v.id?'تعديل كوبون':'كوبون جديد'}</h3><div class="form">
+   <label>الكود<input id="cpCode" dir="ltr" value="${esc(v.code||'')}" placeholder="WELCOME10"></label>
+   <label>النوع<select id="cpType"><option ${v.type!=='مبلغ'?'selected':''}>نسبة</option><option ${v.type==='مبلغ'?'selected':''}>مبلغ</option></select></label>
+   <label>القيمة<input id="cpValue" type="number" min="0" step="0.01" dir="ltr" value="${esc(v.value||0)}"></label>
+   <label>النطاق<select id="cpScope">${scopeOpts(v.scope)}</select></label>
+   <label>الحد الأقصى للاستخدام (٠ = بلا حد)<input id="cpMax" type="number" min="0" dir="ltr" value="${esc(v.maxUses||0)}"></label>
+   <label>من تاريخ<input id="cpStarts" type="date" dir="ltr" value="${esc(String(v.startsAt||'').slice(0,10))}"></label>
+   <label>إلى تاريخ<input id="cpEnds" type="date" dir="ltr" value="${esc(String(v.endsAt||'').slice(0,10))}"></label>
+   <label>الحالة<select id="cpStatus"><option ${v.status==='نشط'?'selected':''}>نشط</option><option ${v.status!=='نشط'?'selected':''}>موقوف</option></select></label>
+   <label>ملحوظة<input id="cpNote" value="${esc(v.note||'')}"></label></div>
+   <p class="small err" id="cpErr"></p><div class="row"><button type="button" id="cpCancel">إلغاء</button><button class="pri">حفظ الكوبون</button></div></form>`;
+  $('cpCancel').onclick=()=>{SF.couponEdit=null;box.innerHTML=''};
+  $('couponF').onsubmit=async e=>{e.preventDefault();
+    try{await api('couponSave',{coupon:{id:v.id||'',code:$('cpCode').value.trim(),type:$('cpType').value,
+      value:+$('cpValue').value,scope:$('cpScope').value,maxUses:+$('cpMax').value,
+      startsAt:$('cpStarts').value,endsAt:$('cpEnds').value,status:$('cpStatus').value,note:$('cpNote').value.trim()}});await reload()}
+    catch(x){$('cpErr').textContent=x.message}};
+  box.scrollIntoView({block:'nearest'});$('cpCode').focus()}
+function siblingForm(reload){
+  const v=SF.siblingEdit,box=$('siblingForm');if(!box)return;
+  box.innerHTML=`<form class="card ufm" id="sibF"><h3>${v.id?'تعديل ربط إخوة':'ربط طالب بولي أمر'}</h3><div class="form">
+   <label>جوال ولي الأمر<input id="sbParent" dir="ltr" value="${esc(v.parentPhone||'')}" placeholder="05xxxxxxxx"></label>
+   <label>اسم مستخدم الطالب<input id="sbUser" dir="ltr" value="${esc(v.username||'')}"></label>
+   <label>جوال الطالب<input id="sbPhone" dir="ltr" value="${esc(v.phone||'')}" placeholder="05xxxxxxxx"></label>
+   <label>صلة القرابة<input id="sbRelation" value="${esc(v.relation||'أخ/أخت')}"></label>
+   <label>الحالة<select id="sbStatus">${['بانتظار الاعتماد','معتمد','مرفوض'].map(x=>`<option ${v.status===x?'selected':''}>${x}</option>`).join('')}</select></label>
+   <label>ملحوظة<input id="sbNote" value="${esc(v.note||'')}"></label></div>
+   <p class="small err" id="sbErr"></p><div class="row"><button type="button" id="sbCancel">إلغاء</button><button class="pri">حفظ الربط</button></div></form>`;
+  $('sbCancel').onclick=()=>{SF.siblingEdit=null;box.innerHTML=''};
+  $('sibF').onsubmit=async e=>{e.preventDefault();
+    try{await api('siblingSave',{sibling:{id:v.id||'',parentPhone:$('sbParent').value.trim(),username:$('sbUser').value.trim(),
+      phone:$('sbPhone').value.trim(),relation:$('sbRelation').value.trim(),status:$('sbStatus').value,note:$('sbNote').value.trim()}});await reload()}
+    catch(x){$('sbErr').textContent=x.message}};
+  box.scrollIntoView({block:'nearest'});$('sbParent').focus()}
+function entitlementForm(scopeOpts,reload){
+  const v=SF.entEdit,box=$('entForm');if(!box)return;
+  box.innerHTML=`<form class="card ufm" id="entF"><h3>${v.id?'تعديل اشتراك':'تفعيل اشتراك يدوي'}</h3><div class="form">
+   <label>اسم مستخدم الطالب<input id="enUser" dir="ltr" value="${esc(v.username||'')}"></label>
+   <label>جوال الطالب<input id="enPhone" dir="ltr" value="${esc(v.phone||'')}" placeholder="05xxxxxxxx"></label>
+   <label>الباقة<input id="enPlan" value="${esc(v.plan||ACCESS_PLUS)}"></label>
+   <label>النطاق<select id="enScope">${scopeOpts(v.scope)}</select></label>
+   <label>تاريخ البدء<input id="enStarts" type="date" dir="ltr" value="${esc(String(v.startsAt||'').slice(0,10))}"></label>
+   <label>تاريخ الانتهاء<input id="enEnds" type="date" dir="ltr" value="${esc(String(v.endsAt||'').slice(0,10))}"></label>
+   <label>الحالة<select id="enStatus"><option ${v.status!=='موقوف'?'selected':''}>نشط</option><option ${v.status==='موقوف'?'selected':''}>موقوف</option></select></label>
+   <label>المصدر<input id="enSource" value="${esc(v.source||'تفعيل يدوي')}"></label>
+   <label>مرجع السداد<input id="enRef" value="${esc(v.paymentRef||'')}"></label>
+   <label>ملحوظة<input id="enNote" value="${esc(v.note||'')}"></label></div>
+   <p class="small err" id="enErr"></p><div class="row"><button type="button" id="enCancel">إلغاء</button><button class="pri">حفظ الاشتراك</button></div></form>`;
+  $('enCancel').onclick=()=>{SF.entEdit=null;box.innerHTML=''};
+  $('entF').onsubmit=async e=>{e.preventDefault();
+    try{await api('entitlementSave',{entitlement:{id:v.id||'',username:$('enUser').value.trim(),phone:$('enPhone').value.trim(),
+      plan:$('enPlan').value.trim(),scope:$('enScope').value,startsAt:$('enStarts').value,endsAt:$('enEnds').value,
+      status:$('enStatus').value,source:$('enSource').value.trim(),paymentRef:$('enRef').value.trim(),note:$('enNote').value.trim()}});await reload()}
+    catch(x){$('enErr').textContent=x.message}};
+  box.scrollIntoView({block:'nearest'});$('enUser').focus()}
+
+
 const STAFF_KEY='alawal-staff';
 let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null,live:null,bcastEdit:null};
 const staffS=()=>{try{const v=JSON.parse(sessionStorage.getItem(STAFF_KEY)||'null');return v&&v.token&&v.user&&v.user.name!=null?v:null}catch(e){return null}};
@@ -389,12 +781,12 @@ function staffPanel(){const s=staffS(),u=s.user,adm=isAdmin();
   $('view').innerHTML=`<section class="band staff"><div class="wrap">
    <div class="shead"><div><h1>${adm?'لوحة المشرف':'لوحة المدرب'}</h1><p class="small">${esc(u.name)} (<span dir="ltr">${esc(u.username)}</span>)${adm?' · كل المواد':' · '+esc(u.tracks.join('، '))}</p></div>
     <div class="row"><button id="sPw">تغيير كلمة المرور</button><button id="sOut">خروج</button></div></div>
-   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="bank" class="${SF.tab==='bank'?'on':''}">بنك الأسئلة</button><button role="tab" data-tab="bld" class="${SF.tab==='bld'?'on':''}">بناء الاختبارات</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button><button role="tab" data-tab="live" class="${SF.tab==='live'?'on':''}">🔴 البث المباشر</button><button role="tab" data-tab="stu" class="${SF.tab==='stu'?'on':''}">حسابات الطلاب${SF.stu&&SF.stu.students.some(x=>x.status==='بانتظار التفعيل')?' ('+ar(SF.stu.students.filter(x=>x.status==='بانتظار التفعيل').length)+' بانتظار التفعيل)':''}</button>${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
+   <div class="stabs" role="tablist"><button role="tab" data-tab="res" class="${SF.tab==='res'?'on':''}">نتائج الطلاب</button><button role="tab" data-tab="bank" class="${SF.tab==='bank'?'on':''}">بنك الأسئلة</button><button role="tab" data-tab="bld" class="${SF.tab==='bld'?'on':''}">بناء الاختبارات</button><button role="tab" data-tab="vid" class="${SF.tab==='vid'?'on':''}">الشروحات</button><button role="tab" data-tab="pdf" class="${SF.tab==='pdf'?'on':''}">ملفات PDF</button><button role="tab" data-tab="live" class="${SF.tab==='live'?'on':''}">🔴 البث المباشر</button><button role="tab" data-tab="stu" class="${SF.tab==='stu'?'on':''}">حسابات الطلاب${SF.stu&&SF.stu.students.some(x=>x.status==='بانتظار التفعيل')?' ('+ar(SF.stu.students.filter(x=>x.status==='بانتظار التفعيل').length)+' بانتظار التفعيل)':''}</button>${adm?`<button role="tab" data-tab="pricing" class="${SF.tab==='pricing'?'on':''}">الأسعار والاشتراكات</button>`:''}${adm?`<button role="tab" data-tab="usr" class="${SF.tab==='usr'?'on':''}">المدربون والصلاحيات</button>`:''}</div>
    <div id="sBody"></div></div></section>`;
   $('sOut').onclick=async()=>{try{await api('logout')}catch(e){}staffSave(null);paintHeader();go('login')};
   $('sPw').onclick=passForm;
-  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;SF.bedit=null;SF.eedit=null;SF.stuEdit=null;SF.bcastEdit=null;staffPanel()});
-  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='live')liveTab();else if(SF.tab==='vid')vidTab();else if(SF.tab==='bank')bankTab();else if(SF.tab==='bld')examsTab();else if(SF.tab==='stu')studentsTab();else resultsTab()}
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{SF.tab=b.dataset.tab;SF.edit=null;SF.bedit=null;SF.eedit=null;SF.stuEdit=null;SF.bcastEdit=null;SF.pdfEdit=null;staffPanel()});
+  if(adm&&SF.tab==='usr')usersTab();else if(SF.tab==='live')liveTab();else if(SF.tab==='vid')vidTab();else if(SF.tab==='pdf')pdfTab();else if(SF.tab==='pricing')pricingTab();else if(SF.tab==='bank')bankTab();else if(SF.tab==='bld')examsTab();else if(SF.tab==='stu')studentsTab();else resultsTab()}
 
 function staffErr(m){$('sBody').innerHTML=`<div class="card"><p class="err">${esc(m)}</p>${staffS()?'<button id="sRetry">إعادة المحاولة</button>':'<button id="sRe">تسجيل الدخول</button>'}</div>`;
   const a=$('sRetry'),b=$('sRe');if(a)a.onclick=()=>{SF.rows=SF.users=SF.stu=null;staffPanel()};if(b)b.onclick=()=>staffView()}
@@ -727,6 +1119,7 @@ async function lessonsView(tr){const V=$('view');
   if(!tr){const n=t=>L.filter(l=>l.track===TRK[t].name).length;
     V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['الشروحات'])}<h2>الشروحات</h2><p class="small">فيديوهات شرح يرفعها مدربو المنصة. اختر المادة.</p>
      ${rightsNote}
+     <div class="card pdfbanner"><div><b>📄 مكتبة الشروحات PDF</b><span class="small">ملخصات وملفات شرح مجانية وضمن «الأول بلس»، وكلها مفتوحة الآن في فترة الانتشار.</span></div><a class="btn gold" href="#pdfs">افتح المكتبة</a></div>
      ${myGroups().map(g=>`<h3 class="lsg">${GROUPS[g].name}</h3><div class="brs">${GROUPS[g].tracks.map(t=>`<a class="tcard lscard" href="#l-${t}"><img src="${TRK[t].logo}" alt="" width="44" height="44"><b>${TRK[t].subj}</b><span class="small">${n(t)?ar(n(t))+' درس':'لا توجد دروس بعد'}</span></a>`).join('')}</div>`).join('')}
     </div></section>`;return}
   const T=TRK[tr],LL=L.filter(l=>l.track===T.name),W=watched();
@@ -974,9 +1367,10 @@ async function getPublicExams(force){if(!force&&PUBEX&&Date.now()-PUBEX.t<5*6000
 function bankExamCard(e){const b=bestOf('bank:'+e.id);
   return `<div class="tcard ${esc(e.subject)} bankcard"><span class="trb">${esc(TRK[e.subject]?TRK[e.subject].short:subjName(e.subject))} · اختبار من بنك الأسئلة</span><h3>${esc(e.title)}</h3>
   <span class="meta">${ar(e.count)} سؤالاً · ${ar(e.minutes)} دقيقة${e.attempts?` · المحاولات المسموحة ${ar(e.attempts)}`:''}${e.review?'':' · دون مراجعة إجابات'}</span>
+  <div class="row accessrow">${accessBadge(e.access)}${accessOpenNote(e.access)}</div>
   <span class="best ${b==null?'b-new':pctCls(b)}">${b==null?'جديد':'أفضل نتيجة '+ar(b)+'٪'}</span>
   <button class="${b==null?'pri':''}" data-bank-exam="${esc(e.id)}">${b==null?'ابدأ الاختبار':'أعد الاختبار'}</button></div>`}
-const practiceCard=tr=>`<a class="tcard ${tr} practicecard" href="#bank-${tr}"><span class="trb">${TRK[tr].short}</span><h3>تدريب بنك الأسئلة</h3><span class="meta">أسئلة تدريبية من بنك ${TRK[tr].subj} مع تصحيح وشرح فوري لكل سؤال</span><span class="btn gold">ابدأ التدريب</span></a>`;
+const practiceCard=tr=>`<a class="tcard ${tr} practicecard" href="#bank-${tr}"><span class="trb">${TRK[tr].short}</span><h3>تدريب بنك الأسئلة</h3><span class="meta">أسئلة تدريبية من بنك ${TRK[tr].subj} مع تصحيح وشرح فوري لكل سؤال</span><div class="row accessrow">${accessBadge(ACCESS_FREE)}</div><span class="btn gold">ابدأ التدريب</span></a>`;
 async function fillBankCards(){const boxes=[...document.querySelectorAll('[data-bank-cards]')];if(!boxes.length)return;
   let list;try{list=await getPublicExams()}catch(e){boxes.forEach(b=>b.innerHTML='');return}
   boxes.forEach(b=>{const tr=b.dataset.bankCards,L=list.filter(e=>(!tr||e.subject===tr)&&inMyTrack(e.subject));
@@ -1187,10 +1581,10 @@ async function examsTab(){const B=$('sBody');
   B.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><p class="small" style="margin:0">تُسحب أسئلة الاختبار من البنك عند بدء كل طالب، وتُخلط خيارات كل سؤال. الاختبار المفتوح يظهر للطلاب في صفحة الاختبارات وصفحة المادة.</p>
     <button class="pri" id="exNew">اختبار جديد</button></div>
    <div id="exForm"></div>
-   ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>العنوان</th><th>المادة</th><th>الأسئلة</th><th>المهارات</th><th>المدة</th><th>المحاولات</th><th>الحالة</th><th>المتاح في البنك</th><th>أنشأه</th><th></th></tr></thead><tbody>
+   ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>العنوان</th><th>المادة</th><th>الأسئلة</th><th>المهارات</th><th>المدة</th><th>المحاولات</th><th>الوصول</th><th>الحالة</th><th>المتاح في البنك</th><th>أنشأه</th><th></th></tr></thead><tbody>
     ${L.map(e=>`<tr class="${e.open?'':'off'}"><td>${esc(e.title)}</td><td>${esc(subjName(e.subject))}</td><td>${ar(e.count)}</td>
      <td style="white-space:normal">${e.skills&&e.skills.length?esc(e.skills.join('، ')):'كل المهارات'}</td><td>${ar(e.minutes)} دقيقة</td><td>${e.attempts?ar(e.attempts):'بلا حد'}</td>
-     <td>${e.open?'<span class="bdg ok">مفتوح</span>':'<span class="bdg">مغلق</span>'}${e.review?'':' <span class="bdg warn">دون مراجعة</span>'}</td><td>${ar(e.available!=null?e.available:availCount(e.subject,e.skills))}</td>
+     <td>${accessBadge(e.access)}</td><td>${e.open?'<span class="bdg ok">مفتوح</span>':'<span class="bdg">مغلق</span>'}${e.review?'':' <span class="bdg warn">دون مراجعة</span>'}</td><td>${ar(e.available!=null?e.available:availCount(e.subject,e.skills))}</td>
      <td>${e.mine?'أنا':esc(e.byName||e.by||'زميل')}</td>
      <td>${(e.mine||isAdmin())?`<button class="sm" data-exe="${esc(e.id)}">تعديل</button> <button class="sm" data-ext="${esc(e.id)}">${e.open?'إغلاق':'فتح'}</button> <button class="sm" data-exd="${esc(e.id)}">حذف</button>`:''}</td></tr>`).join('')}
     </tbody></table></div>`:'<p>لا توجد اختبارات من البنك بعد. أنشئ أول اختبار منها.</p>'}
@@ -1198,12 +1592,12 @@ async function examsTab(){const B=$('sBody');
     <div class="sfilter"><label>الاختبار<select id="repExam"><option value="">كل اختبارات البنك</option>${L.map(e=>`<option value="${esc(e.id)}" ${String(SF.repExam||'')===String(e.id)?'selected':''}>${esc(e.title)} (${esc(subjName(e.subject))})</option>`).join('')}</select></label>
     <div class="row"><button class="pri" id="repGo">عرض التقرير</button><button id="repPrint" ${SF.report?'':'disabled'}>طباعة التقرير</button></div></div>
     <div id="bankReport" class="report-print">${SF.report?reportHTML(SF.report):'<p class="small">اختر اختباراً واضغط «عرض التقرير» لترى نسبة الصواب لكل سؤال وأكثر خيار خاطئ اختاره الطلاب وإتقان كل مهارة.</p>'}</div></div>`;
-  $('exNew').onclick=()=>{const subs=SF.bank.subjects||[];SF.eedit={id:'',title:'',subject:subs[0]||'',count:20,skills:[],minutes:20,attempts:0,open:false,review:true};examForm()};
+  $('exNew').onclick=()=>{const subs=SF.bank.subjects||[];SF.eedit={id:'',title:'',subject:subs[0]||'',count:20,skills:[],minutes:20,attempts:0,open:false,review:true,access:ACCESS_FREE};examForm()};
   B.querySelectorAll('[data-exe]').forEach(b=>b.onclick=()=>{const e=L.find(x=>String(x.id)===b.dataset.exe);SF.eedit=Object.assign({},e,{skills:(e.skills||[]).slice()});examForm()});
   B.querySelectorAll('[data-ext]').forEach(b=>b.onclick=async()=>{const e=L.find(x=>String(x.id)===b.dataset.ext);
     if(!e.open){const av=e.available!=null?e.available:availCount(e.subject,e.skills);
       if(e.count>av)return modal(`<h3>لا يمكن فتح الاختبار</h3><p>عدد الأسئلة المطلوب ${ar(e.count)} والمتاح المنشور في البنك ${ar(av)} فقط. أضف أسئلة أو قلّل العدد من «تعديل».</p>`,[['حسناً','pri']])}
-    b.disabled=true;try{await api('examSave',{exam:{id:e.id,title:e.title,subject:e.subject,count:e.count,skills:e.skills||[],minutes:e.minutes,attempts:e.attempts||0,open:!e.open,review:e.review!==false}});
+    b.disabled=true;try{await api('examSave',{exam:{id:e.id,title:e.title,subject:e.subject,count:e.count,skills:e.skills||[],minutes:e.minutes,attempts:e.attempts||0,open:!e.open,review:e.review!==false,access:accessOf(e.access)}});
       SF.exams=null;PUBEX=null;save('alawal-public-exams',null);examsTab()}catch(err){b.disabled=false;modal(`<p class="err">${esc(err.message)}</p>`,[['حسناً','pri']])}});
   B.querySelectorAll('[data-exd]').forEach(b=>b.onclick=()=>{const e=L.find(x=>String(x.id)===b.dataset.exd);
     modal(`<h3>حذف «${esc(e.title)}»</h3><p>سيُحذف الاختبار ولن يظهر للطلاب. نتائج من أدّوه محفوظة في نتائج الطلاب، وأسئلة البنك لا تتأثر.</p>`,[['رجوع'],['حذف','pri',async()=>{try{await api('examDelete',{id:e.id});SF.exams=null;SF.eedit=null;PUBEX=null;save('alawal-public-exams',null);examsTab()}catch(err){modal(`<p class="err">${esc(err.message)}</p>`,[['حسناً','pri']])}}]])});
@@ -1238,6 +1632,7 @@ function examForm(){const v=SF.eedit,box=$('exForm');if(!box)return;const subs=S
     <label>عدد الأسئلة<input id="exCount" type="number" min="1" dir="ltr" value="${esc(v.count)}"></label>
     <label>المدة (دقيقة)<input id="exMin" type="number" min="1" dir="ltr" value="${esc(v.minutes)}"></label>
     <label>المحاولات المسموحة لكل طالب (٠ = بلا حد)<input id="exAtt" type="number" min="0" dir="ltr" value="${esc(v.attempts||0)}"></label>
+    <label>نوع الوصول<select id="exAccess"><option ${accessOf(v.access)===ACCESS_FREE?'selected':''}>${ACCESS_FREE}</option><option ${accessOf(v.access)===ACCESS_PLUS?'selected':''}>${ACCESS_PLUS}</option></select><small class="small">التصنيف للتصميم والتحضير فقط؛ الإلزام مقفول وكل اختبار مفتوح الآن.</small></label>
    </div>
    <fieldset class="utr" id="exSkills"><legend>المهارات التي تُسحب منها الأسئلة</legend>${skillsHTML()}</fieldset>
    <p class="small" id="exAvail"></p>
@@ -1255,7 +1650,7 @@ function examForm(){const v=SF.eedit,box=$('exForm');if(!box)return;const subs=S
   $('exCancel').onclick=()=>{SF.eedit=null;box.innerHTML=''};
   $('exF').onsubmit=async e=>{e.preventDefault();const b=$('exSave'),er=$('exErr');
     const exam={title:$('exTitle').value.trim(),subject:$('exSub').value,count:+toEn($('exCount').value)||0,skills:chosen(),
-      minutes:+toEn($('exMin').value)||0,attempts:+toEn($('exAtt').value)||0,open:$('exOpen').checked,review:$('exReview').checked};
+      minutes:+toEn($('exMin').value)||0,attempts:+toEn($('exAtt').value)||0,open:$('exOpen').checked,review:$('exReview').checked,access:$('exAccess').value};
     if(v.id)exam.id=v.id;
     if(!exam.title){er.textContent='اكتب عنوان الاختبار.';return}
     if(exam.count<1){er.textContent='عدد الأسئلة واحد على الأقل.';return}
@@ -1424,7 +1819,7 @@ function studentPassView(){
 }
 
 /* ================= التوجيه ================= */
-const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
+const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,pdfs:pdfsView,subscription:subscriptionView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 /* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
 const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
@@ -1597,7 +1992,7 @@ function home(){const s=stats(),nm=DB.student.name;
 </div></section>
 <section class="band alt"><div class="wrap">
  <h2>أدوات الطالب</h2>
- <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record']].filter(([, , ,h])=>h==='record'||h==='plan'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
+ <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record'],['📄','مكتبة ملفات PDF','ملخصات شرح مجانية وبلس، مفتوحة الآن','pdfs'],['⭐','اشتراكي','مجاني الآن وباقات الأول بلس قريباً','subscription']].filter(([, , ,h])=>h==='record'||h==='plan'||h==='pdfs'||h==='subscription'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
 </div></section>`;
   $('hResume')&&($('hResume').onclick=()=>go('exam'));fillLiveBanner();bindPlan(home);
 }
@@ -1609,11 +2004,12 @@ function groupView(g){const G=GROUPS[g];
 </div></section>`}
 function trackView(tr){const G=GROUPS[grpOf(tr)];
   $('view').innerHTML=`${trackSection(tr,false,crumbs(['قسم '+G.name,'#g-'+grpOf(tr)],[TRK[tr].subj]))}
- <section class="band alt"><div class="wrap"><div data-bank-cards="${tr}"></div><h3 class="bankh">تدريب بنك الأسئلة</h3><div class="grid">${practiceCard(tr)}</div>${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}<p><a class="btn" href="#l-${tr}">شروحات ${TRK[tr].subj} بالفيديو</a></p>${contactBox(tr)}</div></section>`;
+ <section class="band alt"><div class="wrap"><div data-bank-cards="${tr}"></div><h3 class="bankh">تدريب بنك الأسئلة</h3><div class="grid">${practiceCard(tr)}</div>${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}<p class="row"><a class="btn" href="#l-${tr}">شروحات ${TRK[tr].subj} بالفيديو</a><a class="btn gold" href="#pdfs">ملفات PDF</a></p>${contactBox(tr)}</div></section>`;
   bindTestCards();fillBankCards()}
 function confetti(){let s='',c=['#f2b705','#ffffff','#8fb0ff','#f7d774'];for(let i=0;i<46;i++){const x=(i*263)%1200,y=(i*137)%500,r=(i%3)+2;s+=i%2?`<circle cx="${x}" cy="${y}" r="${r}" fill="${c[i%4]}" opacity=".55"/>`:`<rect x="${x}" y="${y}" width="${r*2.4}" height="${r}" fill="${c[i%4]}" opacity=".5" transform="rotate(${i*23} ${x} ${y})"/>`}return s}
 function testCard(t,i){const b=bestOf(t.id),n=t.n||0,k=inTrack(trOf(t)).findIndex(([x])=>x===t);
   return `<div class="tcard ${trOf(t)}"><span class="num">${ar(k+1)}</span><span class="trb">${TRK[trOf(t)].short}</span><h3>${testName(i)}</h3><span class="meta">${esc(t.bank)} · ${ar(n)} سؤالاً · ${ar(t.minutes)} دقيقة</span>
+  <div class="row accessrow">${accessBadge(t.access)}</div>
   <span class="best ${b==null?'b-new':pctCls(b)}">${b==null?'جديد':'أفضل نتيجة '+ar(b)+'٪'}</span>
   <button class="${b==null?'pri':''}" data-t="${i}">${b==null?'ابدأ الاختبار':'أعد الاختبار'}</button></div>`}
 function bindTestCards(){document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>startTest(+b.dataset.t))}

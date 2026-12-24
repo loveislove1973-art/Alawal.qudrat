@@ -595,3 +595,23 @@ body.inexam .userChip{display:none}
 .planremindrow input[type=time]{min-height:44px;padding:6px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit;background:var(--paper);color:inherit}
 .planremind{border-color:var(--goldB)}
 @media(max-width:640px){.plantasks li .row{width:100%}.plantasks li .btn{flex:1;justify-content:center}}
+
+/* مكتبة PDF والاشتراك: تصميم المجاني و«الأول بلس» دون تفعيل قفل */
+.bdg.plusbdg{background:var(--goldBg);color:var(--gold);border:1px solid var(--gold);font-weight:700}
+.accessrow{align-items:center;gap:8px}
+.accessnote{color:var(--ok);font-weight:700}
+.pdfgrid,.pkggrid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.pdfcard .pdficon{font-size:34px;line-height:1}
+.pdfcard .btn,.pdfcard button{margin-top:auto}
+.pdfcard.pluscard{border-top:4px solid var(--goldB);background:linear-gradient(180deg,var(--goldBg),var(--paper) 42%)}
+.pdfpreview{border-style:dashed}
+.pdffilters{margin:16px 0}
+.pdfbanner{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0}
+.pdfbanner b{display:block;font-size:19px}.pdfbanner .small{display:block}
+.substatus{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,.8fr);gap:18px;align-items:start}
+.subent{display:grid;gap:4px;background:var(--pane);border-radius:10px;padding:14px}
+.pkgcard .pkglist{margin:4px 0;padding-inline-start:20px;color:var(--mute);font-size:15px}
+.pkgcard .bdg{align-self:flex-start;margin-top:auto}
+@media(max-width:760px){.substatus{grid-template-columns:1fr}.nav{overflow-x:auto;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}}
+.pkgprice{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pkgprice b{font-size:24px;color:var(--acc)}.pkgprice s{color:var(--mute)}
+textarea{font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--paper);color:var(--ink);width:100%;resize:vertical}
