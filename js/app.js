@@ -336,18 +336,7 @@ const viewerIdentity=()=>{const st=staffS();if(st)return st.user.name+' · '+st.
   return DB.student.name?DB.student.name+(maskedPhone(DB.student.phone)?' · '+maskedPhone(DB.student.phone):''):'زائر منصة الأول'};
 const watermarkHTML=()=>`<div class="content-watermark" aria-hidden="true">${Array.from({length:12},()=>`<span>${esc(viewerIdentity())} · ${new Date().toLocaleString('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'})}</span>`).join('')}</div>`;
 let ytSeq=0;const ytPlayers={};
-const ytEmbed=(id,title,auto)=>{const uid='ytp'+(++ytSeq);setTimeout(initYtPlayers,0);
- return `<iframe id="${uid}" class="yt-frame" src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&cc_load_policy=0&controls=0&fs=0&disablekb=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${auto?'&autoplay=1':''}" title="${esc(title)}" allow="accelerometer; encrypted-media; gyroscope" referrerpolicy="strict-origin-when-cross-origin"></iframe>${watermarkHTML()}<div class="yt-mask yt-mask-top">منصة الأول · مشاهدة داخلية</div><div class="yt-mask yt-mask-bottom"></div><div class="yt-shield" data-yt-toggle="${uid}" aria-hidden="true"></div><button type="button" class="yt-poster" data-yt-poster="${uid}" ${auto?'hidden':''} aria-label="تشغيل ${esc(title)}"><span><span class="yt-bigplay">▶</span><b>${esc(title)}</b><small>مشاهدة داخل منصة الأول فقط</small></span></button>
- <div class="yt-controls" dir="ltr">
-  <button type="button" class="ytc-btn" data-yt-play="${uid}" aria-label="تشغيل أو إيقاف">▶</button>
-  <span class="ytc-time" data-yt-time="${uid}">0:00 / 0:00</span>
-  <input class="ytc-seek" type="range" min="0" max="1000" value="0" data-yt-seek="${uid}" aria-label="شريط التقدم">
-  <button type="button" class="ytc-btn" data-yt-mute="${uid}" aria-label="كتم أو تشغيل الصوت">🔊</button>
-  <input class="ytc-vol" type="range" min="0" max="100" value="100" data-yt-vol="${uid}" aria-label="مستوى الصوت">
-  <select class="ytc-speed" data-yt-speed="${uid}" aria-label="سرعة التشغيل"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
-  <span class="ytc-brand">منصة الأول</span>
-  <button type="button" class="ytc-btn" data-yt-full="${uid}" aria-label="ملء الشاشة">⛶</button>
- </div>`};
+const ytEmbed=(id,title,auto)=>`<iframe class="yt-native" src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&modestbranding=1&playsinline=1${auto?'&autoplay=1':''}" title="${esc(title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${watermarkHTML()}`;
 const ytFmt=t=>{t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=t%60;return (h?h+':':'')+m+':'+String(x).padStart(2,'0')};
 function ytSync(uid){const pl=ytPlayers[uid];if(!pl||!pl.getCurrentTime)return;
  const cur=pl.getCurrentTime()||0,dur=pl.getDuration()||0;

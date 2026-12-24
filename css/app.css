@@ -626,7 +626,7 @@ textarea{font:inherit;font-size:16px;border:1.5px solid var(--line);border-radiu
 .pdfviewer .content-watermark{color:#16285f;text-shadow:none;opacity:.13}
 /* لا ضغطة تصل إلى يوتيوب: الإطار نفسه بلا أحداث مؤشر، ودرع كامل فوقه،
    والتحكم كله من المنصة عبر YouTube IFrame API. */
-.vid iframe.yt-frame{pointer-events:none}
+.vid iframe.yt-native{position:absolute;inset:0;width:100%;height:100%;border:0}
 .yt-shield{position:absolute;inset:0;z-index:6;background:transparent;cursor:pointer}
 .yt-controls{position:absolute;left:0;right:0;bottom:0;z-index:8;display:flex;align-items:center;gap:8px;
  padding:22px 10px 8px;background:linear-gradient(transparent,rgba(5,12,35,.92) 45%);color:#fff}
