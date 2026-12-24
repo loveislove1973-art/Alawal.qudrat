@@ -624,17 +624,21 @@ textarea{font:inherit;font-size:16px;border:1.5px solid var(--line);border-radiu
 .pdfviewer{position:relative;height:min(72vh,760px);background:#222;border-radius:10px;overflow:hidden}
 .pdfviewer iframe{width:100%;height:100%;border:0;background:#fff}
 .pdfviewer .content-watermark{color:#16285f;text-shadow:none;opacity:.13}
-.yt-shield{position:absolute;z-index:6;background:transparent;cursor:default}
-.yt-shield-top{top:0;left:0;right:0;height:58px}
-/* أغطية بهوية المنصة فوق زر «المشاهدة على YouTube» الذي يحقنه المشغل
-   أسفل الشاشة عند الإيقاف المؤقت (يظهر يمينًا أو يسارًا حسب اتجاه اللغة).
-   مكانها فوق شريط التحكم مباشرة حتى تبقى أزرار التشغيل والتقدم وملء
-   الشاشة والإعدادات قابلة للضغط، وتمنع أي ضغطة تخرج بالطالب ليوتيوب. */
-.yt-brand-cover{position:absolute;z-index:7;bottom:46px;width:min(238px,47%);height:46px;
-  display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;
-  background:linear-gradient(135deg,#10245c,#1b3a8f);color:#ffd84d;border:1px solid rgba(255,216,77,.55);
-  font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;cursor:default;user-select:none;-webkit-user-select:none}
-.yt-brand-cover-left{left:0;border-radius:0 12px 12px 0;border-left:0}
-.yt-brand-cover-right{right:0;border-radius:12px 0 0 12px;border-right:0}
-@media(max-width:640px){.yt-brand-cover{bottom:42px;height:40px;font-size:12px;width:min(196px,48%)}.yt-shield-top{height:48px}}
+/* لا ضغطة تصل إلى يوتيوب: الإطار نفسه بلا أحداث مؤشر، ودرع كامل فوقه،
+   والتحكم كله من المنصة عبر YouTube IFrame API. */
+.vid iframe.yt-frame{pointer-events:none}
+.yt-shield{position:absolute;inset:0;z-index:6;background:transparent;cursor:pointer}
+.yt-controls{position:absolute;left:0;right:0;bottom:0;z-index:8;display:flex;align-items:center;gap:8px;
+ padding:22px 10px 8px;background:linear-gradient(transparent,rgba(5,12,35,.92) 45%);color:#fff}
+.ytc-btn{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:8px;min-width:38px;height:36px;
+ font-size:17px;cursor:pointer;padding:0 8px}
+.ytc-btn:hover{background:rgba(255,216,77,.35)}
+.ytc-time{font-size:12px;white-space:nowrap;direction:ltr}
+.ytc-seek{flex:1 1 auto;width:auto;min-width:60px;accent-color:#ffd84d;cursor:pointer}
+.ytc-vol{flex:0 0 64px;width:64px;accent-color:#ffd84d;cursor:pointer}
+.ytc-speed{flex:0 0 auto;width:auto;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:8px;height:36px;cursor:pointer}
+.ytc-speed option{color:#111}
+.ytc-brand{color:#ffd84d;font-weight:800;font-size:13px;white-space:nowrap}
+@media(max-width:640px){.yt-controls{gap:5px;padding:18px 6px 6px}.ytc-vol,.ytc-brand{display:none}
+ .ytc-btn{min-width:34px;height:34px}.ytc-time{font-size:11px}}
 @media print{body.content-protected #view,body.content-protected .modal{display:none!important}}
