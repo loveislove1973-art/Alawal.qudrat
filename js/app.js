@@ -1833,7 +1833,7 @@ function route(){paintHeader();let h=location.hash.slice(1)||'home';
   if(h==='exam'&&!X)h='home';if(h==='result'&&!lastResult&&!DB.attempts.length)h='home';
   const sec=TOOLSEC.includes(h)&&toolAllowed(h)?h:null;if(TOOLSEC.includes(h))h='tools';
   let arg=null;const gm=h.match(/^(g|t|l|bank)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h={g:'group',t:'track',l:'lessons',bank:'bank'}[gm[1]]}
-  if(studentOK()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg)))){h='tests';arg=null}
+  if(studentOK()&&!staffS()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg)))){h='tests';arg=null}
   if(!VIEWS[h])h='home';
   document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
   $('nav').hidden=h==='exam'||h==='spass';$('xbar').hidden=h!=='exam';
@@ -2019,8 +2019,8 @@ function testCard(t,i){const b=bestOf(t.id),n=t.n||0,k=inTrack(trOf(t)).findInde
 function bindTestCards(){document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>startTest(+b.dataset.t))}
 
 /* ================= صفحة الاختبارات ================= */
-function tests(){$('view').innerHTML=`${X?`<section class="band"><div class="wrap"><div class="resume"><p>لديك ${esc(fullName(TESTS.find(t=>t.id===X.tid)||{title:'اختبار'}))} لم يكتمل بعد.</p><button class="gold" id="tResume">أكمل الاختبار</button></div></div></section>`:''}
- ${myGroups().map((g,k)=>`<section class="band ${k%2?'alt':''}"><div class="wrap"><div class="trhead"><img src="${GROUPS[g].logo}" alt="" width="64" height="64"><div><h2>${GROUPS[g].desc}</h2></div></div><div class="brs">${GROUPS[g].tracks.map(brCard).join('')}</div></div></section>`).join('')}
+function tests(){$('view').innerHTML=`${staffS()?`<section class="band"><div class="wrap"><div class="resume"><p><b>معاينة المشرف:</b> ترى كل الاختبارات الجاهزة في كل المواد والمسارات كما تظهر للطالب، ولا تُحفظ أي نتيجة باسمك. لبدء اختبار فعلي سجّل دخولك كطالب.</p><a class="btn" href="#staff">الرجوع إلى لوحة المشرف</a></div></div></section>`:''}${X?`<section class="band"><div class="wrap"><div class="resume"><p>لديك ${esc(fullName(TESTS.find(t=>t.id===X.tid)||{title:'اختبار'}))} لم يكتمل بعد.</p><button class="gold" id="tResume">أكمل الاختبار</button></div></div></section>`:''}
+ ${(staffS()?GL:myGroups()).map((g,k)=>`<section class="band ${k%2?'alt':''}"><div class="wrap"><div class="trhead"><img src="${GROUPS[g].logo}" alt="" width="64" height="64"><div><h2>${GROUPS[g].desc}</h2></div></div><div class="brs">${GROUPS[g].tracks.map(brCard).join('')}</div></div></section>`).join('')}
  <section class="band alt"><div class="wrap"><div data-bank-cards=""></div><h3 class="bankh">تدريب بنك الأسئلة</h3><p class="small">تدريب سؤالاً بسؤال مع تصحيح وشرح فوري، من بنك أسئلة كل مادة.</p><div class="grid">${mySubjects().map(practiceCard).join('')}</div></div></section>`;
   $('tResume')&&($('tResume').onclick=()=>go('exam'));fillBankCards()}
 
@@ -2033,6 +2033,7 @@ function examGuard(on){if(on===guardOn)return;guardOn=on;const block=e=>e.preven
   else if(examGuard._h){['contextmenu','copy','cut','selectstart'].forEach(ev=>document.removeEventListener(ev,examGuard._h.block,true));document.removeEventListener('keydown',examGuard._h.keys,true);removeEventListener('beforeunload',examGuard._h.before);examGuard._h=null}}
 let tick=null;
 async function startTest(i){const t=TESTS[i];if(!t)return;
+  if(staffS())return modal('<h3>معاينة المشرف</h3><p>أنت ترى الاختبارات الجاهزة للمراجعة فقط، ولن تُحفظ نتيجة باسم المشرف. لتجربة بدء الاختبار والتصحيح سجّل دخولك بحساب طالب.</p>',[['رجوع','pri'],['لوحة المشرف','',()=>go('staff')]]);
   if(studentOK()&&!inMyTrack(trOf(t)))return modal('<h3>خارج مسارك</h3><p>هذا الاختبار من قسم '+GROUPS[grpOf(trOf(t))].name+'، ومسارك الحالي «'+studyTrackLabel(myTrack())+'». لو عاوز تغيّر مسارك، غيّره من صفحة سجلك.</p>',[['رجوع','pri'],['سجلي', '',()=>go('record')]]);try{await loadTest(t)}catch(e){return modal('<h3>تعذّر تحميل الاختبار</h3><p>'+esc(e.message)+'</p>',[['رجوع']])}
   if(!studentOK())return askStudent(()=>startTest(i));
   const begin=()=>{toSheet('بدء اختبار',{track:TRK[trOf(t)].name,test:t.title});
