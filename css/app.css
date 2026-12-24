@@ -615,3 +615,15 @@ body.inexam .userChip{display:none}
 @media(max-width:760px){.substatus{grid-template-columns:1fr}.nav{overflow-x:auto;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}}
 .pkgprice{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pkgprice b{font-size:24px;color:var(--acc)}.pkgprice s{color:var(--mute)}
 textarea{font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--paper);color:var(--ink);width:100%;resize:vertical}
+
+/* تأمين المحتوى v15 */
+.content-protected #view img,.content-protected #view .vid{user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+.content-protected #view img{pointer-events:none}
+.content-watermark{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);align-content:space-around;opacity:.16;color:#fff;font-weight:700;font-size:13px;text-shadow:0 1px 3px #000}
+.content-watermark span{transform:rotate(-18deg);white-space:nowrap;text-align:center}
+.pdfviewer{position:relative;height:min(72vh,760px);background:#222;border-radius:10px;overflow:hidden}
+.pdfviewer iframe{width:100%;height:100%;border:0;background:#fff}
+.pdfviewer .content-watermark{color:#16285f;text-shadow:none;opacity:.13}
+.yt-shield{position:absolute;z-index:6;background:transparent}
+.yt-shield-top{top:0;inset-inline-start:0;width:46%;height:54px}
+@media print{body.content-protected #view,body.content-protected .modal{display:none!important}}

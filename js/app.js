@@ -99,6 +99,7 @@ const nextInTrack=i=>{const tr=trOf(TESTS[i]);for(let j=i+1;j<TESTS.length;j++)i
 /* ================= التخزين على جهاز الطالب ================= */
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const save=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const deviceId=()=>{let v=load('alawal-device','');if(!v){v=(crypto.randomUUID?crypto.randomUUID():'d'+Date.now()+Math.random().toString(16).slice(2));save('alawal-device',v)}return v};
 let DB=Object.assign({student:{name:'',cls:'',phone:'',city:'',username:'',track:''},attempts:[],account:null,history:[],owner:''},load(LS,{}));
 /* بيانات الطالب إلزامية قبل أي اختبار: الاسم (اسمان على الأقل) ورقم الجوال */
 const toEn=v=>String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -180,6 +181,9 @@ function reportText(only){const st=DB.student;const L=[];
   if(!any)L.push('لم يؤدِّ الطالب أي اختبار بعد.');
   return L.join('\n')}
 const waLink=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent(reportText(tr))}`;
+const waTo=(phone,text)=>{const p=normPhone(phone);return p?`https://wa.me/${'966'+p.slice(1)}?text=${encodeURIComponent(text)}`:''};
+const parentWaLink=()=>waTo(DB.student.parentPhone,'السلام عليكم، هذا ملخص متابعة ابني/ابنتي من منصة الأول:\n\n'+parentText());
+const studentWaLink=()=>waTo(DB.student.phone,'تقريرك من منصة الأول:\n\n'+parentText());
 
 /* ================= خطة المذاكرة والهدف الأسبوعي =================
    الخطة مبنية على نتائج الطالب المحفوظة على جهازه (نقاط الضعف والاختبارات
@@ -271,10 +275,11 @@ function planBox(){const p=planState(),tasks=studyTasks(),weak=weakAcross();
   <div class="row" style="margin-top:14px">
    <button type="button" class="pri" id="parentCopy">نسخ ملخص ولي الأمر</button>
    <button type="button" id="parentShare">مشاركة الملخص</button>
-   <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(parentText())}">إرساله عبر واتساب</a>
+   ${normPhone(DB.student.parentPhone)?`<a class="btn wa" target="_blank" rel="noopener" href="${parentWaLink()}">إرسال الملخص لولي الأمر واتساب</a>`:'<span class="small">أضف جوال ولي الأمر من سجلك ليظهر زر الإرسال له مباشرة.</span>'}
+   ${normPhone(DB.student.phone)?`<a class="btn wa" target="_blank" rel="noopener" href="${studentWaLink()}">إرسال الملخص لجوالك واتساب</a>`:''}
    <span class="small" id="parentMsg"></span>
   </div>
-  <p class="small" style="margin:8px 0 0">ملخص ولي الأمر بلا رقم جوال، وأنت من يختار لمن يرسله. كل الاختبارات والشروحات والبث متاحة مجاناً الآن، بدون بطاقة دفع وبدون اشتراك.</p>
+  <p class="small" style="margin:8px 0 0">رقم ولي الأمر محفوظ في حسابك ولا يظهر إلا لك وللمشرف والمدربين، والإرسال بيدك من واتساب. كل الاختبارات والشروحات والبث متاحة مجاناً الآن، بدون بطاقة دفع وبدون اشتراك.</p>
  </div>`}
 function planMini(){const p=planState(),nx=studyTasks().find(t=>!p.done[t.id]);
   return `${reminderBanner()}<div class="card planbox" style="margin-top:18px">
@@ -323,6 +328,23 @@ const accessBadge=v=>accessOf(v)===ACCESS_PLUS
   :'<span class="bdg ok">مجاني</span>';
 const accessOpenNote=v=>accessOf(v)===ACCESS_PLUS
   ?'<span class="small accessnote">مفتوح لك الآن في فترة الانتشار، دون اشتراك.</span>':'';
+/* تأمين المحتوى v15: المشاهدة داخل المنصة فقط قدر الإمكان.
+   العلامة المائية والمنع من النسخ/السحب/الطباعة رادع وتتبع، وليست DRM؛
+   تسجيل الشاشة بكاميرا خارجية لا يمكن منعه برمجياً. */
+const maskedPhone=v=>{const d=normPhone(v)||String(v||'').replace(/\D/g,'');return d.length>=7?d.slice(0,3)+'•••'+d.slice(-3):''};
+const viewerIdentity=()=>{const st=staffS();if(st)return st.user.name+' · '+st.user.role;
+  return DB.student.name?DB.student.name+(maskedPhone(DB.student.phone)?' · '+maskedPhone(DB.student.phone):''):'زائر منصة الأول'};
+const watermarkHTML=()=>`<div class="content-watermark" aria-hidden="true">${Array.from({length:12},()=>`<span>${esc(viewerIdentity())} · ${new Date().toLocaleString('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'})}</span>`).join('')}</div>`;
+const ytEmbed=(id,title,auto)=>`<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&disablekb=1${auto?'&autoplay=1':''}" title="${esc(title)}" allow="accelerometer; encrypted-media; gyroscope; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${watermarkHTML()}<div class="yt-shield yt-shield-top" aria-hidden="true"></div>`;
+let contentGuardOn=false;
+function contentGuard(on){if(on===contentGuardOn)return;contentGuardOn=on;
+  const block=e=>{if(e.target.closest('input,textarea,select,[contenteditable="true"]'))return;e.preventDefault();e.stopPropagation()};
+  const keys=e=>{const k=String(e.key||'').toLowerCase();
+    if(k==='f12'||k==='printscreen'||((e.ctrlKey||e.metaKey)&&['s','p','u'].includes(k))||((e.ctrlKey||e.metaKey)&&e.shiftKey&&['i','j','c','s'].includes(k))){e.preventDefault();e.stopPropagation()}};
+  if(on){['contextmenu','copy','cut','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,block,true));
+    document.addEventListener('keydown',keys,true);document.body.classList.add('content-protected');contentGuard._h={block,keys}}
+  else if(contentGuard._h){['contextmenu','copy','cut','selectstart','dragstart'].forEach(ev=>document.removeEventListener(ev,contentGuard._h.block,true));
+    document.removeEventListener('keydown',contentGuard._h.keys,true);document.body.classList.remove('content-protected');contentGuard._h=null}}
 let PDFS=load('alawal-pdfs',null),pdfFilter={subject:'',access:'',q:''};
 async function getPdfs(force){
   if(!force&&PDFS&&Date.now()-PDFS.t<5*60000)return PDFS.list||[];
@@ -338,9 +360,7 @@ function pdfCard(p){
    ${p.desc?`<span class="meta">${esc(p.desc)}</span>`:''}
    <div class="row accessrow">${accessBadge(p.access)}${p.by?`<span class="small">إعداد ${esc(p.by)}</span>`:''}</div>
    ${accessOpenNote(p.access)}
-   ${plus
-     ?`<button class="gold" data-pdf-open="${esc(p.id)}">افتح الملف الآن</button>`
-     :`<a class="btn pri" href="${esc(p.url||'#')}" target="_blank" rel="noopener">افتح ملف PDF</a>`}
+   <button class="${plus?'gold':'pri'}" data-pdf-open="${esc(p.id)}">مشاهدة داخل المنصة</button>
   </article>`}
 const pdfPreviewCard=`<article class="tcard pdfcard pluscard pdfpreview" aria-label="معاينة تصميم بطاقة الأول بلس">
   <div class="pdficon" aria-hidden="true">🔒</div>
@@ -380,10 +400,12 @@ async function pdfsView(){
     $('pdfAcc').onchange=e=>{pdfFilter.access=e.target.value;paint()};
     $('pdfQ').oninput=e=>{pdfFilter.q=e.target.value;const v=e.target.value,pos=e.target.selectionStart;paint();const i=$('pdfQ');i.focus();i.setSelectionRange(pos,pos)};
     V.querySelectorAll('[data-pdf-open]').forEach(b=>b.onclick=async()=>{
+      if(!studentOK()&&!staffS())return modal('<h3>سجّل دخولك أولاً</h3><p>ملفات الشرح تُشاهد داخل المنصة بحساب الطالب، ولا تُفتح بروابط خارجية.</p>',[['رجوع'],['تسجيل الدخول','pri',()=>go('login')]]);
       const old=b.textContent;b.disabled=true;b.textContent='جارٍ تجهيز الملف...';
       try{const j=await api('pdfOpen',{id:b.dataset.pdfOpen});
         if(!j.url)throw new Error('لم يصل رابط الملف من الخادم');
-        window.open(j.url,'_blank','noopener');b.disabled=false;b.textContent=old}
+        b.disabled=false;b.textContent=old;
+        modal(`<h3>${esc(j.title||'ملف شرح')}</h3><p class="small">مشاهدة داخل المنصة فقط · الرابط المؤقت صالح ${ar(Math.round((j.expiresInSeconds||300)/60))} دقائق ولمرة واحدة، ومسجل باسم حسابك.</p><div class="pdfviewer"><iframe src="${esc(j.url)}" title="${esc(j.title||'PDF')}" sandbox="allow-scripts allow-same-origin"></iframe>${watermarkHTML()}</div>`,[['إغلاق','pri']],true)}
       catch(e){b.disabled=false;b.textContent=old;
         modal(`<h3>تعذّر فتح الملف</h3><p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}})};
   paint()}
@@ -398,8 +420,8 @@ async function pdfTab(){
   const L=SF.pdfs.filter(p=>p.subject===SF.pdfSubject);
   const stBadge=s=>s==='معتمد'?'<span class="bdg ok">معتمد</span>':s==='مرفوض'?'<span class="bdg bad">مرفوض</span>':'<span class="bdg warn">بانتظار الاعتماد</span>';
   B.innerHTML=`<div class="sfilter"><label>المادة<select id="pdfStaffSub">${subs.map(t=>`<option value="${t}" ${t===SF.pdfSubject?'selected':''}>${TRK[t].name}</option>`).join('')}</select></label>
-    <div class="row"><button class="pri" id="pdfNew">إضافة ملف PDF</button></div></div>
-   <p class="small">ضع رابط ملف PDF من Google Drive. الملف المجاني يفتح برابطه مباشرة. ملف «الأول بلس» يبقى رابطه في الخادم فقط ولا يظهر في قائمة الطالب، ويحتاج اعتماد المشرف قبل ظهوره. الإلزام مقفول الآن، فالمعتمد من «بلس» مفتوح للطلاب في فترة الانتشار.</p>
+    <div class="row"><button class="pri" id="pdfNew">إضافة ملف PDF</button>${adm?'<button id="contentRevoke">إلغاء كل روابط المحتوى المؤقتة</button><button id="contentAudit">سجل فتح المحتوى</button>':''}</div></div>
+   <p class="small">ضع رابط ملف PDF من Google Drive وشارك الملف مع حساب المنصة alawalqrd2026@gmail.com بصلاحية عرض، واجعل المشاركة العامة مقيدة (Restricted) ولا تجعله «أي شخص لديه الرابط». كل الملفات، مجانية وبلس، تُشاهد داخل المنصة برمز مؤقت لمرة واحدة ولا يصل رابط Drive للطالب. إلزام الدفع مقفول الآن، فالمعتمد مفتوح للطلاب المسجلين في فترة الانتشار.</p>
    <div id="pdfForm"></div>
    ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الترتيب</th><th>الوحدة أو الفصل</th><th>عنوان الملف</th><th>الوصول</th><th>الاعتماد</th><th>أضافه</th><th></th></tr></thead><tbody>
     ${L.map(p=>`<tr><td>${ar(p.order||0)}</td><td>${esc(p.unit||'')}</td><td style="white-space:normal">${esc(p.title)}${p.desc?`<br><small class="small">${esc(p.desc)}</small>`:''}</td>
@@ -409,6 +431,10 @@ async function pdfTab(){
   $('pdfStaffSub').onchange=e=>{SF.pdfSubject=e.target.value;SF.pdfEdit=null;pdfTab()};
   $('pdfNew').onclick=()=>{const last=L.length?Math.max(...L.map(p=>+p.order||0)):0;
     SF.pdfEdit={id:'',subject:SF.pdfSubject,unit:'',title:'',desc:'',url:'',access:ACCESS_FREE,status:adm?'معتمد':'بانتظار الاعتماد',order:last+1};pdfForm()};
+  const rv=$('contentRevoke');if(rv)rv.onclick=()=>modal('<h3>إلغاء روابط المحتوى</h3><p>سيُلغى كل رابط PDF مؤقت لم يُستخدم بعد، ويحتاج الطالب فتح الملف من المنصة من جديد. لا يؤثر على الحسابات أو النتائج.</p>',[['رجوع'],['إلغاء الروابط','pri',async()=>{try{await api('contentRevoke');modal('<p>تم إلغاء كل روابط المحتوى المؤقتة.</p>',[['حسناً','pri']])}catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}}]]);
+  const au=$('contentAudit');if(au)au.onclick=async()=>{au.disabled=true;try{const j=await api('contentAudit');const rows=j.rows||[];
+    modal(`<h3>سجل فتح المحتوى</h3>${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الوقت</th><th>الحساب</th><th>المحتوى</th><th>الجهاز</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.time)}</td><td>${esc(r.name)}<br><small>${esc(r.username)}</small></td><td style="white-space:normal">${esc(r.title)}<br><small>${esc(r.kind)} · ${esc(r.access)}</small></td><td><small>${esc(r.device)}</small></td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد عمليات فتح مسجلة بعد.</p>'}`,[['إغلاق','pri']],true)}
+    catch(e){modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}au.disabled=false};
   B.querySelectorAll('[data-pdf-edit]').forEach(b=>b.onclick=()=>{SF.pdfEdit=Object.assign({},SF.pdfs.find(p=>String(p.id)===b.dataset.pdfEdit));pdfForm()});
   const setStatus=async(id,status,btn)=>{btn.disabled=true;
     try{await api('pdfSave',{pdf:{id,statusOnly:true,status}});SF.pdfs=null;PDFS=null;save('alawal-pdfs',null);pdfTab()}
@@ -434,7 +460,7 @@ function pdfForm(){
       ${adm?'':'<small class="small">المشرف يعتمد ملفات «الأول بلس» قبل ظهورها.</small>'}</label>
     <label>الترتيب<input id="pdfOrd" type="number" min="0" dir="ltr" value="${esc(v.order||0)}"></label>
    </div>
-   <p class="small">لملف «بلس» اجعل مشاركة Drive مقيدة قدر الإمكان وشاركه مع حساب المنصة حتى يستطيع الخادم تسليمه برمز مؤقت لاحقاً. لا تضع رابطاً عاماً وتتوقع حمايته.</p>
+   <p class="small">لكل ملف: شاركه من Drive مع alawalqrd2026@gmail.com بصلاحية «عارض»، واجعل الوصول العام «مقيد»، وأوقف خيارات العارض للتنزيل والطباعة والنسخ من إعدادات المشاركة. لا تستخدم «أي شخص لديه الرابط» للمحتوى المحمي.</p>
    <p class="small err" id="pdfErr" role="alert"></p>
    <div class="row"><button type="button" id="pdfCancel">إلغاء</button><button class="pri" type="submit" id="pdfSave">حفظ الملف</button></div></form>`;
   $('pdfCancel').onclick=()=>{SF.pdfEdit=null;box.innerHTML=''};
@@ -728,9 +754,13 @@ const allTrackNames=()=>TRL.map(t=>TRK[t].name);
 
 async function api(action,data){
   if(!CFG.sheetUrl)throw new Error('رابط جدول Google غير مضبوط في الإعدادات');
-  let r;
-  try{r=await fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action,token:staffS()?.token,studentToken:DB.account&&DB.account.token},data||{}))})}
-  catch(e){throw new Error('تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم حاول مرة أخرى')}
+  let r;const tries=(action==='gradeTest'||action==='bankGrade')?3:1;
+  for(let attempt=1;;attempt++){
+   try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),45000);
+    r=await fetch(CFG.sheetUrl,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action,token:staffS()?.token,studentToken:DB.account&&DB.account.token,deviceId:deviceId()},data||{}))});
+    clearTimeout(tm);break}
+   catch(e){if(attempt>=tries)throw new Error('تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم حاول مرة أخرى');
+    await new Promise(res=>setTimeout(res,1500*attempt))}}
   let j;try{j=await r.json()}catch(e){throw new Error('رد غير متوقع من الخادم. تأكد من نشر النسخة الجديدة من سكربت Google')}
   if(action!=='login'&&action!=='bankImport'&&j.ok&&j.n!=null&&!j.token)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. انشر إصداراً جديداً من السكربت.');
   if(!j.ok){if(/انتهت الجلسة|موقوف/.test(j.error||'')&&action!=='login'&&staffS()){staffSave(null);SF.rows=SF.users=null;paintHeader()}
@@ -944,10 +974,10 @@ async function studentsTab(){const B=$('sBody');
    </div>
    <p class="small">${rows.length?ar(rows.length)+' حساباً مطابقاً':'لا توجد حسابات مطابقة.'} أرقام الجوال والمدينة تظهر للطاقم فقط.</p>
    <div id="stForm"></div>
-   ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الجوال</th><th>الصف</th><th>المدينة</th><th>المسار</th><th>الحالة</th><th>التوثيق</th><th>رمز التحقق</th><th>التسجيل</th><th>الاختبارات</th><th>آخر نتيجة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
+   ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الجوال</th><th>جوال ولي الأمر</th><th>الصف</th><th>المدينة</th><th>المسار</th><th>الحالة</th><th>التوثيق</th><th>رمز التحقق</th><th>التسجيل</th><th>الاختبارات</th><th>آخر نتيجة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
     ${rows.slice(0,500).map(x=>{const i=all.indexOf(x);return `<tr class="${x.status==='نشط'?'':'off'}">
      <td>${esc(x.name)}${x.mustChange?' <small class="small">(لم يغيّر المؤقتة)</small>':''}</td>
-     <td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone)}</td><td>${esc(x.grade)}</td><td>${esc(x.city)}</td><td>${esc(x.track||'قدرات وتحصيلي')}</td>
+     <td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone)}</td><td dir="ltr">${esc(x.parentPhone||'—')}</td><td>${esc(x.grade)}</td><td>${esc(x.city)}</td><td>${esc(x.track||'قدرات وتحصيلي')}</td>
      <td>${stuStatusBadge(x.status)}${x.isNew?' <span class="bdg">جديد</span>':''}</td><td>${stuVerifyBadge(x)}</td><td dir="ltr">${x.code?'<b>'+esc(x.code)+'</b>':'—'}</td>
      <td dir="ltr">${esc(x.registered)}</td><td>${ar(x.tests)}</td>
      <td>${x.lastPct==null?'—':ar(x.lastPct)+'٪'}${x.lastTest?'<br><small class="small">'+esc(x.lastTest)+'</small>':''}</td>
@@ -1030,6 +1060,7 @@ function studentForm(){const v=SF.stuEdit,box=$('stForm');if(!box)return;
     <label>اسم الطالب<input id="stName" value="${esc(v.name)}" placeholder="الاسم الأول واسم الأب أو العائلة"></label>
     <label>اسم المستخدم (إنجليزي)<input id="stUser" dir="ltr" value="${esc(v.username)}" ${v.isNew?'':'readonly'} autocapitalize="off" spellcheck="false" placeholder="ahmed.2026"></label>
     <label>رقم الجوال (واتساب)<input id="stPhone" type="tel" dir="ltr" value="${esc(v.phone||'')}" placeholder="05xxxxxxxx"></label>
+    <label>جوال ولي الأمر (واتساب)<input id="stParentPhone" type="tel" dir="ltr" value="${esc(v.parentPhone||'')}" placeholder="05xxxxxxxx"></label>
     <label>الصف الدراسي<select id="stGradeF">${gradeOptions(v.grade||'')}</select></label>
     <label>المدينة${cityField('stCityF',v.city||'')}</label>
     <label>المسار الدراسي<select id="stTrackF">${STUDY_TRACKS.map(t=>`<option value="${t.code}" ${normStudyTrack(v.track||'both')===t.code?'selected':''}>${t.label}</option>`).join('')}</select></label>
@@ -1045,13 +1076,14 @@ function studentForm(){const v=SF.stuEdit,box=$('stForm');if(!box)return;
   $('stF').onsubmit=async e=>{e.preventDefault();
     const b=$('stSave'),er=$('stErr');
     const student={isNew:v.isNew,name:$('stName').value.trim().replace(/\s+/g,' '),
-      username:$('stUser').value.trim().toLowerCase(),phone:normPhone($('stPhone').value),
+      username:$('stUser').value.trim().toLowerCase(),phone:normPhone($('stPhone').value),parentPhone:normPhone($('stParentPhone').value),
       grade:$('stGradeF').value,city:cityOf($('stCityF').value),track:$('stTrackF').value,password:$('stPass').value.trim(),
       pending:v.isNew&&$('stPending').checked};
     const fail=(m,id)=>{er.textContent=m;id&&$(id).focus()};
     if(!nameOK(student.name))return fail('اكتب اسم الطالب: الاسم الأول واسم الأب أو العائلة على الأقل.','stName');
     if(!/^[a-z0-9._-]{4,30}$/.test(student.username))return fail('اسم المستخدم من 4 إلى 30 حرفاً إنجليزياً صغيراً أو رقماً، بدون مسافات.','stUser');
     if(!student.phone)return fail('اكتب رقم جوال سعودي صحيحاً يبدأ بـ 05.','stPhone');
+    if($('stParentPhone').value.trim()&&!student.parentPhone)return fail('اكتب جوال ولي الأمر السعودي صحيحاً يبدأ بـ 05.','stParentPhone');
     if(!student.grade)return fail('اختر الصف الدراسي.','stGradeF');
     if(!student.city)return fail('اختر المدينة من القائمة.','stCityF');
     if(v.isNew&&!passOKClient(student.password))return fail('كلمة المرور 8 أحرف على الأقل، وفيها حرف ورقم.','stPass');
@@ -1062,10 +1094,10 @@ function studentForm(){const v=SF.stuEdit,box=$('stForm');if(!box)return;
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='حفظ'}};
   box.scrollIntoView({block:'nearest'});$(v.isNew?'stName':'stPass').focus()}
 function exportStudentsCSV(rows){
-  const H=['اسم الطالب','اسم المستخدم','الجوال','الصف','المدينة','المسار','الحالة','توثيق الجوال','تاريخ التسجيل','عدد الاختبارات','آخر اختبار','آخر نتيجة ٪','آخر دخول'];
+  const H=['اسم الطالب','اسم المستخدم','الجوال','جوال ولي الأمر','الصف','المدينة','المسار','الحالة','توثيق الجوال','تاريخ التسجيل','عدد الاختبارات','آخر اختبار','آخر نتيجة ٪','آخر دخول'];
   const c=v=>{v=String(v??'');if(/^[=+\-@]/.test(v)&&isNaN(+v))v="'"+v;return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const L=[H,...rows.map(x=>[x.name,x.username,'="'+x.phone+'"',x.grade,x.city,x.track||'قدرات وتحصيلي',x.status,x.verified?'موثّق':'غير موثّق',x.registered,x.tests,x.lastTest,x.lastPct==null?'':x.lastPct,x.lastLogin])]
-    .map(a=>a.map((v,i)=>i===2&&String(v).startsWith('="')?v:c(v)).join(','));
+  const L=[H,...rows.map(x=>[x.name,x.username,'="'+x.phone+'"',x.parentPhone?'="'+x.parentPhone+'"':'',x.grade,x.city,x.track||'قدرات وتحصيلي',x.status,x.verified?'موثّق':'غير موثّق',x.registered,x.tests,x.lastTest,x.lastPct==null?'':x.lastPct,x.lastLogin])]
+    .map(a=>a.map((v,i)=>(i===2||i===3)&&String(v).startsWith('="')?v:c(v)).join(','));
   const blob=new Blob(['\uFEFF'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');
   const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   a.href=URL.createObjectURL(blob);a.download=`حسابات طلاب منصة الأول ${ds}.csv`;
@@ -1078,10 +1110,10 @@ async function vidTab(){const B=$('sBody'),u=staffS().user,tracks=isAdmin()?allT
   const L=SF.les.filter(l=>l.track===SF.vtrack);
   B.innerHTML=`<div class="sfilter"><label>المادة<select id="vTr">${tracks.map(t=>`<option ${t===SF.vtrack?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
     <div class="row"><button class="pri" id="vNew">إضافة درس</button></div></div>
-   <p class="small">ارفع الفيديو على YouTube واختر «غير مدرج» (Unlisted) حتى لا يظهر في البحث، ثم انسخ رابطه من زر «مشاركة» وضعه هنا. الدروس تظهر للطلاب في صفحة «الشروحات» مرتبة حسب رقم الترتيب.</p>
+   <p class="small">ارفع الفيديو على YouTube واختر «غير مدرج» (Unlisted)، ومن إعدادات الفيديو المتقدمة أوقف «السماح بالتضمين»؟ لا: التضمين لازم ليعمل داخل المنصة، فاتركه مفعّلاً، وأوقف التعليقات إن أردت. انسخ الرابط وضعه هنا؛ المنصة تعرضه مضمّناً فقط بلا زر فتح خارجي. تنبيه: «غير مدرج» يخفيه من البحث لكن من يصل لرابطه يستطيع مشاركته، والحماية الأقوى لاحقاً استضافة خاصة/DRM.</p>
    <div id="vForm"></div>
    ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الترتيب</th><th>الوحدة أو الفصل</th><th>عنوان الدرس</th><th>الفيديو</th><th>أضافه</th><th></th></tr></thead><tbody>
-    ${L.map(l=>`<tr><td>${ar(l.order)}</td><td>${esc(l.unit)}</td><td>${esc(l.title)}</td><td><a href="https://youtu.be/${esc(l.video)}" target="_blank" rel="noopener" dir="ltr">youtu.be/${esc(l.video)}</a></td><td>${esc(l.by)}</td><td><button class="sm" data-le="${esc(l.id)}">تعديل</button> <button class="sm" data-ld="${esc(l.id)}">حذف</button></td></tr>`).join('')}
+    ${L.map(l=>`<tr><td>${ar(l.order)}</td><td>${esc(l.unit)}</td><td>${esc(l.title)}</td><td><span dir="ltr">YouTube · ${esc(l.video)}</span></td><td>${esc(l.by)}</td><td><button class="sm" data-le="${esc(l.id)}">تعديل</button> <button class="sm" data-ld="${esc(l.id)}">حذف</button></td></tr>`).join('')}
    </tbody></table></div>`:'<p>لا توجد دروس في هذه المادة بعد.</p>'}`;
   $('vTr').onchange=e=>{SF.vtrack=e.target.value;SF.ledit=null;vidTab()};
   $('vNew').onclick=()=>{const last=L.length?Math.max(...L.map(l=>l.order)):0;SF.ledit={id:'',track:SF.vtrack,unit:L.length?L[L.length-1].unit:'',title:'',url:'',order:last+1};lessonForm()};
@@ -1137,9 +1169,9 @@ async function lessonsView(tr){const V=$('view');
   const units=[...new Set(LL.map(l=>l.unit))];
   V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['الشروحات','#lessons'],[T.subj])}
    <div class="trhead"><img src="${T.logo}" alt="" width="56" height="56"><div><h2>شروحات ${T.subj}</h2><p class="small">${LL.length?ar(LL.length)+' درس · '+`<a href="#t-${tr}">اختبارات ${T.subj}</a>`:'لم تُضف دروس لهذه المادة بعد. تابعنا قريباً.'}</p></div></div>
-   ${cur?`<div class="lsbox"><div class="lsplay"><div class="vid"><iframe id="lsF" src="https://www.youtube-nocookie.com/embed/${esc(cur.video)}?rel=0&modestbranding=1&playsinline=1" title="${esc(cur.title)}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+   ${cur?`<div class="lsbox"><div class="lsplay"><div class="vid" id="lsF">${ytEmbed(cur.video,cur.title,false)}</div>
      <h3 id="lsT">${esc(cur.title)}</h3><p class="small">${cur.unit?esc(cur.unit)+' · ':''}${cur.by?'شرح '+esc(cur.by):''}</p>
-     <div class="row"><button id="lsPrev">الدرس السابق</button><button class="pri" id="lsNext">الدرس التالي</button><a class="btn lsopen" href="https://youtu.be/${esc(cur.video)}" target="_blank" rel="noopener">فتح الدرس على YouTube</a></div></div>
+     <div class="row"><button id="lsPrev">الدرس السابق</button><button class="pri" id="lsNext">الدرس التالي</button><span class="small">المشاهدة داخل المنصة فقط</span></div></div>
     <ol class="lslist">${units.map(u=>`${u?`<li class="lsu">${esc(u)}</li>`:''}${LL.filter(l=>l.unit===u).map(l=>`<li><button data-ls="${esc(l.id)}" class="${l.id===curLes?'on':''}">${esc(l.title)}${W[l.id]?' <small>(شاهدته)</small>':''}</button></li>`).join('')}`).join('')}</ol></div>`:''}
   </div></section>`;
   if(!cur)return;
@@ -1189,7 +1221,7 @@ function liveCard(b,featured){
    ${featured&&vid?`<div class="vid ytfacade" data-yt="${esc(vid)}" data-title="${esc(b.title)}" style="background-image:url(https://i.ytimg.com/vi/${esc(vid)}/hqdefault.jpg)"><button type="button" class="ytplay" aria-label="تشغيل ${esc(b.title)}"><span>▶</span>${b.status==='مباشر الآن'?'شاهد البث الآن':b.status==='انتهى'?'شاهد التسجيل':'تشغيل'}</button></div>`:''}
    <div class="row" style="margin-top:12px">
     ${featured?'':`<button class="pri" data-livepick="${esc(b.id)}">${b.status==='انتهى'?'مشاهدة التسجيل':b.status==='مباشر الآن'?'ادخل البث':'عرض التفاصيل'}</button>`}
-    <a class="btn ${b.status==='مباشر الآن'?'gold':''}" href="${esc(b.status==='انتهى'?(b.recordingUrl||b.url):b.url)}" target="_blank" rel="noopener">${b.status==='انتهى'?'فتح التسجيل على YouTube':'فتح البث على YouTube'}</a>
+    <span class="small">المشاهدة داخل المنصة فقط</span>
     ${b.status==='انتهى'&&TRK[b.subject]?`<a class="btn" href="#l-${esc(b.subject)}">دروس ${esc(TRK[b.subject].subj)}</a>`:''}
    </div>
    ${b.status!=='انتهى'?liveInteraction(b):''}
@@ -1227,7 +1259,7 @@ async function liveView(){
    ${!all.length?'<div class="card"><h3>لا توجد بثوث مجدولة بعد</h3><p>تابعنا قريباً، وستظهر مواعيد الحصص المباشرة هنا وفي الصفحة الرئيسية.</p><p><a class="btn" href="#lessons">شروحات الفيديو</a></p></div>':''}
   </div></section>`;
   V.querySelectorAll('.ytfacade').forEach(f=>{const play=()=>{f.classList.remove('ytfacade');f.removeAttribute('style');
-    f.innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${f.dataset.yt}?rel=0&modestbranding=1&playsinline=1&autoplay=1" title="${esc(f.dataset.title)}" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`};
+    f.innerHTML=ytEmbed(f.dataset.yt,f.dataset.title,true)};
     f.onclick=play});
   V.querySelectorAll('[data-livepick]').forEach(b=>b.onclick=()=>{curLive=b.dataset.livepick;liveView();requestAnimationFrame(()=>scrollTo(0,0))});
   clearInterval(liveTick);
@@ -1278,7 +1310,7 @@ async function liveTab(){
    <div id="lvForm"></div>
    ${L.length?`<div class="tscroll"><table class="stbl livestbl"><thead><tr><th>الحالة</th><th>عنوان البث</th><th>المادة</th><th>المسار</th><th>المدرب</th><th>الموعد</th><th>الرابط</th><th></th></tr></thead><tbody>
     ${L.map(b=>`<tr><td>${liveBadge(b)}</td><td>${esc(b.title)}</td><td>${esc(b.subjectName)}</td><td>${esc(b.track)}</td><td>${esc(b.teacher)}</td>
-     <td>${esc(liveWhen(b.scheduledAt))}</td><td><a href="${esc(b.url)}" target="_blank" rel="noopener" dir="ltr">youtu.be/${esc(b.video)}</a></td>
+     <td>${esc(liveWhen(b.scheduledAt))}</td><td><span dir="ltr">YouTube · ${esc(b.video)}</span></td>
      <td>${b.status==='انتهى'?`<button class="sm" data-lvlesson="${esc(b.id)}">إضافة إلى الشروحات</button> `:''}<button class="sm" data-lve="${esc(b.id)}">تعديل</button> <button class="sm" data-lvd="${esc(b.id)}">حذف</button></td></tr>`).join('')}
    </tbody></table></div>`:'<p>لا توجد بثوث بعد. اضغط «إضافة بث» لجدولة أول حصة مباشرة.</p>'}`;
   $('lvNew').onclick=()=>{const d=new Date(Date.now()+86400000);
@@ -1361,6 +1393,8 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 function seedRand(seed){let h=2166136261;const s=String(seed);for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}let a=h>>>0;
   return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const perm=(n,rand)=>{const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+/* خلط الأسئلة بالمجموعات: أسئلة النص الواحد تبقى متتابعة وبترتيبها */
+const groupedPerm=(qs,rand)=>{const blocks=[];qs.forEach((q,i)=>{const g=q.group||(q.passage?'p:'+q.passage.title+'|'+q.passage.text:'');const last=blocks[blocks.length-1];if(g&&last&&last.g===g)last.items.push(i);else blocks.push({g,items:[i]})});return perm(blocks.length,rand).flatMap(i=>blocks[i].items)};
 const stuPayload=()=>({name:DB.student.name,phone:normPhone(DB.student.phone)||DB.student.phone,cls:DB.student.cls,city:DB.student.city||'',username:DB.student.username||''});
 const bankQ=q=>({type:q.skill||'بنك الأسئلة',skill:q.skill||'',text:q.text,choices:q.choices,figure:q.img?{img:q.img}:null,difficulty:q.difficulty||''});
 function registerBankTest(t){const i=TESTS.findIndex(x=>x.id===t.id);if(i>=0)TESTS[i]=t;else TESTS.push(t);return t}
@@ -1788,7 +1822,7 @@ function applyStudentLogin(j){
   }
   DB.owner=st.username;
   DB.account={token:j.token,username:st.username,mustChange:!!st.mustChange};
-  DB.student={name:st.name,phone:st.phone,cls:st.grade,city:st.city||'',username:st.username,track:st.track||''};
+  DB.student={name:st.name,phone:st.phone,parentPhone:st.parentPhone||'',cls:st.grade,city:st.city||'',username:st.username,track:st.track||''};
   DB.history=j.history||DB.history||[];
   pendingInfo=null;save('alawal-pending-account',null);
   saveDB();retryPendingGrades();
@@ -1797,7 +1831,7 @@ function applyStudentLogin(j){
 async function refreshStudentSession(){
   if(!studentOK())return;
   try{const j=await api('studentMe');
-    DB.student={name:j.student.name,phone:j.student.phone,cls:j.student.grade,city:j.student.city||'',username:j.student.username,track:j.student.track||''};
+    DB.student={name:j.student.name,phone:j.student.phone,parentPhone:j.student.parentPhone||'',cls:j.student.grade,city:j.student.city||'',username:j.student.username,track:j.student.track||''};
     DB.account.mustChange=!!j.student.mustChange;DB.history=j.history||[];saveDB();
     if(DB.account.mustChange&&location.hash!=='#spass')go('spass');
   }catch(e){
@@ -1844,7 +1878,7 @@ function route(){paintHeader();let h=location.hash.slice(1)||'home';
   let arg=null;const gm=h.match(/^(g|t|l|bank)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h={g:'group',t:'track',l:'lessons',bank:'bank'}[gm[1]]}
   if(studentOK()&&!staffS()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg)))){h='tests';arg=null}
   if(!VIEWS[h])h='home';
-  document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
+  document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);contentGuard(['lessons','live','pdfs','exam','bank','tests','track','group'].includes(h)&&!staffS());document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
   $('nav').hidden=h==='exam'||h==='spass';$('xbar').hidden=h!=='exam';
   document.querySelectorAll('#nav a').forEach(a=>{const r=a.dataset.r;a.hidden=!studentOK()&&['record','plan','logout'].includes(r)});
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'||h==='bank'?'tests':h)));
@@ -1874,6 +1908,8 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
      ${passField('rPass','كلمة المرور (8 أحرف على الأقل، وفيها حرف ورقم)','new-password')}
      ${passField('rPass2','أعد كتابة كلمة المرور','new-password')}
      <label>رقم جوال الطالب (إلزامي، واتساب)<input id="rPhone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" value="${esc(legacy.phone||'')}" placeholder="05xxxxxxxx"></label>
+     <label>رقم جوال ولي الأمر (إلزامي، واتساب)<input id="rParentPhone" type="tel" inputmode="tel" dir="ltr" value="${esc(legacy.parentPhone||'')}" placeholder="05xxxxxxxx"></label>
+     <p class="small">يُحفظ جوال ولي الأمر في حسابك لإرسال تقارير المتابعة له عبر واتساب، ولا يظهر إلا للمشرف والمدربين.</p>
      <label>الصف الدراسي (إلزامي)<select id="rGrade">${gradeOptions(STUDENT_GRADES.includes(legacy.cls)?legacy.cls:'')}</select></label>
      <label>المدينة (إلزامية)${cityField('rCity',legacy.city||'')}</label>
      <fieldset class="trackpick"><legend>مسارك الدراسي (إلزامي)</legend>
@@ -1928,20 +1964,21 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
   if(rf)rf.onsubmit=async e=>{e.preventDefault();
     const er=$('rErr'),b=$('rGo');
     const name=$('rName').value.trim().replace(/\s+/g,' '),username=$('rUser').value.trim().toLowerCase(),
-      pw=$('rPass').value,phone=normPhone($('rPhone').value),grade=$('rGrade').value,city=cityOf($('rCity').value),track=(document.querySelector('input[name=rTrack]:checked')||{}).value||'';
+      pw=$('rPass').value,phone=normPhone($('rPhone').value),parentPhone=normPhone($('rParentPhone').value),grade=$('rGrade').value,city=cityOf($('rCity').value),track=(document.querySelector('input[name=rTrack]:checked')||{}).value||'';
     const fail=(m,id)=>{er.textContent=m;id&&$(id).focus()};
     if(!nameOK(name))return fail('اكتب اسم الطالب: الاسم الأول واسم الأب أو العائلة على الأقل.','rName');
     if(!/^[a-z0-9._-]{4,30}$/.test(username))return fail('اسم المستخدم من 4 إلى 30 حرفاً إنجليزياً صغيراً أو رقماً، ويمكن فيه النقطة والشرطة، بدون مسافات.','rUser');
     if(!passOKClient(pw))return fail('كلمة المرور 8 أحرف على الأقل، وفيها حرف إنجليزي ورقم على الأقل.','rPass');
     if(pw!==$('rPass2').value)return fail('كلمتا المرور غير متطابقتين.','rPass2');
     if(!phone)return fail('اكتب رقم جوال سعودي صحيحاً يبدأ بـ 05 ويتكون من 10 أرقام.','rPhone');
+    if(!parentPhone)return fail('اكتب رقم جوال ولي الأمر السعودي صحيحاً يبدأ بـ 05 ويتكون من 10 أرقام.','rParentPhone');
     if(!grade)return fail('اختر الصف الدراسي.','rGrade');
     if(!city)return fail('اختر المدينة من القائمة: اكتب أول حروفها ثم اخترها.','rCity');
     if(!track)return fail('اختر مسارك الدراسي: قدرات أو تحصيلي أو الاتنين مع بعض.');
     if(!$('rAgree').checked)return fail('وافق على حفظ بياناتك لدى إدارة المنصة لإنشاء الحساب.','rAgree');
     if(!regCaptcha||!$('rCaptcha').value.trim())return fail('أجب عن سؤال التحقق الحسابي.','rCaptcha');
     b.disabled=true;b.textContent='جارٍ إنشاء الحساب...';er.textContent='';
-    try{const j=await api('studentRegister',{student:{name,username,password:pw,phone,grade,city,track},
+    try{const j=await api('studentRegister',{student:{name,username,password:pw,phone,parentPhone,grade,city,track},
         captchaId:regCaptcha.id,captchaAnswer:$('rCaptcha').value.trim(),website:$('rWebsite').value});
       if(j.pending){
         pendingInfo={name:j.name,username:j.username,phone:j.phone,code:j.code,linked:j.linked,previousTests:j.previousTests,track:j.track||studyTrackLabel(track)};
@@ -1957,7 +1994,7 @@ function loginView(){const totalTests=TESTS.filter(t=>!String(t.id).startsWith('
        [['ابدأ الاختبارات الآن','pri',()=>go('tests')]])}
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='إنشاء الحساب';loadCaptcha()}};
 }
-function logoutView(){modal(`<h3>تسجيل الخروج</h3><p>ستنتهي جلسة حسابك ويُحذف اسمك ونتائجك المحلية من هذا الجهاز ليتمكن طالب آخر من الدخول. حسابك ونتائجك المرسلة محفوظة لدى إدارة المنصة، وستجد سجل نتائجك عند دخولك من جديد.</p>`,[['رجوع','',()=>history.back()],['تسجيل الخروج','pri',()=>{toSheet('تسجيل خروج');api('studentLogout').catch(()=>{});DB={student:{name:'',cls:'',phone:'',city:'',username:'',track:''},attempts:[],account:null,history:[],owner:''};saveDB();X=null;saveX();lastResult=null;recTr=null;save('alawal-pending-grade',null);go('login')}]]);if(!$('view').innerHTML.trim()||document.body.classList.contains('inlogin'))home()}
+function logoutView(){modal(`<h3>تسجيل الخروج</h3><p>ستنتهي جلسة حسابك ويُحذف اسمك ونتائجك المحلية من هذا الجهاز ليتمكن طالب آخر من الدخول. حسابك ونتائجك المرسلة محفوظة لدى إدارة المنصة، وستجد سجل نتائجك عند دخولك من جديد.</p>`,[['رجوع','',()=>history.back()],['تسجيل الخروج','pri',()=>{toSheet('تسجيل خروج');api('studentLogout').catch(()=>{});DB={student:{name:'',cls:'',phone:'',parentPhone:'',city:'',username:'',track:''},attempts:[],account:null,history:[],owner:''};saveDB();X=null;saveX();lastResult=null;recTr=null;save('alawal-pending-grade',null);go('login')}]]);if(!$('view').innerHTML.trim()||document.body.classList.contains('inlogin'))home()}
 
 /* ================= الرئيسية ================= */
 const SEC={
@@ -2036,17 +2073,17 @@ function tests(){$('view').innerHTML=`${staffS()?`<section class="band"><div cla
 /* ================= الاختبار ================= */
 let guardOn=false;
 function examGuard(on){if(on===guardOn)return;guardOn=on;const block=e=>e.preventDefault();
-  const keys=e=>{const k=String(e.key||'').toLowerCase();if(k==='f12'||((e.ctrlKey||e.metaKey)&&e.shiftKey&&['i','j','c'].includes(k))||((e.ctrlKey||e.metaKey)&&k==='u')){e.preventDefault();e.stopPropagation()}};
+  const keys=e=>{const k=String(e.key||'').toLowerCase();if(k==='f12'||k==='printscreen'||((e.ctrlKey||e.metaKey)&&['s','p','u'].includes(k))||((e.ctrlKey||e.metaKey)&&e.shiftKey&&['i','j','c','s'].includes(k))){e.preventDefault();e.stopPropagation()}};
   const before=e=>{if(X){e.preventDefault();e.returnValue=''}};
-  if(on){['contextmenu','copy','cut','selectstart'].forEach(ev=>document.addEventListener(ev,block,true));document.addEventListener('keydown',keys,true);addEventListener('beforeunload',before);examGuard._h={block,keys,before}}
-  else if(examGuard._h){['contextmenu','copy','cut','selectstart'].forEach(ev=>document.removeEventListener(ev,examGuard._h.block,true));document.removeEventListener('keydown',examGuard._h.keys,true);removeEventListener('beforeunload',examGuard._h.before);examGuard._h=null}}
+  if(on){['contextmenu','copy','cut','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,block,true));document.addEventListener('keydown',keys,true);addEventListener('beforeunload',before);examGuard._h={block,keys,before}}
+  else if(examGuard._h){['contextmenu','copy','cut','selectstart','dragstart'].forEach(ev=>document.removeEventListener(ev,examGuard._h.block,true));document.removeEventListener('keydown',examGuard._h.keys,true);removeEventListener('beforeunload',examGuard._h.before);examGuard._h=null}}
 let tick=null;
 async function startTest(i){const t=TESTS[i];if(!t)return;
   if(staffS())return modal('<h3>معاينة المشرف</h3><p>أنت ترى الاختبارات الجاهزة للمراجعة فقط، ولن تُحفظ نتيجة باسم المشرف. لتجربة بدء الاختبار والتصحيح سجّل دخولك بحساب طالب.</p>',[['رجوع','pri'],['لوحة المشرف','',()=>go('staff')]]);
   if(studentOK()&&!inMyTrack(trOf(t)))return modal('<h3>خارج مسارك</h3><p>هذا الاختبار من قسم '+GROUPS[grpOf(trOf(t))].name+'، ومسارك الحالي «'+studyTrackLabel(myTrack())+'». لو عاوز تغيّر مسارك، غيّره من صفحة سجلك.</p>',[['رجوع','pri'],['سجلي', '',()=>go('record')]]);try{await loadTest(t)}catch(e){return modal('<h3>تعذّر تحميل الاختبار</h3><p>'+esc(e.message)+'</p>',[['رجوع']])}
   if(!studentOK())return askStudent(()=>startTest(i));
   const begin=()=>{toSheet('بدء اختبار',{track:TRK[trOf(t)].name,test:t.title});
-    const seed=uid(),rand=seedRand(seed),qOrder=perm(t.questions.length,rand),
+    const seed=uid(),rand=seedRand(seed),qOrder=groupedPerm(t.questions,rand),
       optMap=t.questions.map(q=>(q.choices||[]).map((_,i)=>i));
     X={tid:t.id,cur:0,ans:{},flag:{},endAt:Date.now()+t.minutes*60000,screen:'exam',filter:'all',seed,qOrder,optMap,fixedOpts:1};saveX();go('exam')};
   if(X&&X.tid!==t.id)return modal(`<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت ${esc(fullName(t))} فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>`,[['رجوع'],['ابدأ الاختبار الجديد','pri',begin]]);
@@ -2125,8 +2162,8 @@ async function finish(timeout){clearInterval(tick);examGuard(false);const t=curT
   const ans={};Object.entries(ansDisp).forEach(([i,v])=>{const oi=X.qOrder?X.qOrder[+i]:+i;ans[oi]=X.optMap&&X.optMap[oi]?X.optMap[oi][v]:v});
   X=null;saveX();
   $('view').innerHTML='<p class="loading">جارٍ تصحيح اختبارك في الخادم...</p>';
-  let g=null;
-  try{g=await gradeOnServer(t,ans,sec,timeout)}catch(e){}
+  let g=null,gradeErr='';
+  try{g=await gradeOnServer(t,ans,sec,timeout)}catch(e){gradeErr=e.message||''}
   if(g&&g.ok){
     const items=t.questions.map((q,i)=>({t:q.type,k:q.skill||q.type,c:q.compare?1:0,ok:g.okFlags[i]?1:0,a:ans[i]??null}));
     const at={tid:t.id,tr:trOf(t),title:t.title,ts:Date.now(),score:g.score,total:g.total,pct:g.pct,sec,items,review:g.review};
@@ -2137,8 +2174,9 @@ async function finish(timeout){clearInterval(tick);examGuard(false);const t=curT
   // لا اتصال: تُحفظ الإجابات دون درجة وتُصحح عند عودة الإنترنت
   const pend=load('alawal-pending-grade',[]);
   pend.push({tid:t.id,ans,sec,timeout:!!timeout,ts:Date.now()});save('alawal-pending-grade',pend);
-  modal('<h3>حُفظت إجاباتك</h3><p>تعذّر الاتصال بخادم التصحيح الآن، فحُفظت إجاباتك على جهازك وستُصحح تلقائياً عند عودة الإنترنت، وستظهر نتيجتك في سجلك.</p>',[['حسناً','pri']]);
-  go('home');
+  const sessionErr=/سجّل دخول|انتهت جلسة|انتهت الجلسة/.test(gradeErr);
+  modal('<h3>حُفظت إجاباتك</h3><p>'+(sessionErr?'انتهت جلسة حسابك قبل وصول التصحيح، فحُفظت إجاباتك على جهازك. سجّل الدخول من جديد وستُصحح تلقائياً وتظهر نتيجتك في سجلك.':'تعذّر الاتصال بخادم التصحيح الآن، فحُفظت إجاباتك على جهازك وستُصحح تلقائياً عند عودة الإنترنت، وستظهر نتيجتك في سجلك.')+'</p>',sessionErr?[['تسجيل الدخول','pri',()=>go('login')],['حسناً']]:[['حسناً','pri']]);
+  go(sessionErr?'login':'home');
 }
 async function retryPendingGrades(){
   const pend=load('alawal-pending-grade',[]);if(!pend.length||!studentOK())return;
@@ -2171,7 +2209,7 @@ function resultView(){const idx=lastResult??DB.attempts.length-1,a=DB.attempts[i
   <div class="card"><div class="score"><div class="ring" style="background:conic-gradient(${barColor(a.pct)} ${a.pct}%,var(--pane) 0)"><span>${ar(a.pct)}٪</span></div>
    <div style="flex:1;min-width:220px"><p class="small" style="margin:0">${esc(t?fullName(t):(TRK[atTr(a)]?TRK[atTr(a)].short+' · ':'')+a.title)}${DB.student.name?' · '+esc(DB.student.name):''}</p><h2 style="font-size:clamp(28px,4vw,40px)">${msg}</h2>
    <p>${`أجبت إجابة صحيحة عن ${ar(a.score)} من ${ar(a.total)} سؤالاً، في ${fmt(a.sec)} دقيقة.`}</p>
-   <div class="row"><a class="btn wa" href="${waLink(atTr(a))}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><a class="btn" href="#record">سجلي وتحليلي</a><a class="btn gold" href="#plan">خطتي القادمة</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div><p class="sendnote">يمكنك إرسال نتيجتك إلى مدرب ${TRK[atTr(a)].subj}${CFG[AUTH[atTr(a)]]?` (${CFG[AUTH[atTr(a)]]})`:''} ليراجعها معك. اضغط «إرسال التقرير عبر واتساب»، فيُفتح واتساب برسالة جاهزة إلى مدرب المادة، ثم اضغط إرسال.</p></div></div>
+   <div class="row"><a class="btn wa" href="${waLink(atTr(a))}" target="_blank" rel="noopener">إرسال التقرير للمدرب واتساب</a>${normPhone(DB.student.parentPhone)?`<a class="btn wa" href="${parentWaLink()}" target="_blank" rel="noopener">إرسال الملخص لولي الأمر</a>`:''}${normPhone(DB.student.phone)?`<a class="btn wa" href="${studentWaLink()}" target="_blank" rel="noopener">إرسال الملخص لجوالك</a>`:''}<a class="btn" href="#record">سجلي وتحليلي</a><a class="btn gold" href="#plan">خطتي القادمة</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div><p class="sendnote">يمكنك إرسال نتيجتك إلى مدرب ${TRK[atTr(a)].subj}${CFG[AUTH[atTr(a)]]?` (${CFG[AUTH[atTr(a)]]})`:''} ليراجعها معك. اضغط «إرسال التقرير عبر واتساب»، فيُفتح واتساب برسالة جاهزة إلى مدرب المادة، ثم اضغط إرسال.</p></div></div>
    <div class="split" style="margin-top:22px"><div><h3>${uw?'النتيجة حسب الوحدة':'النتيجة حسب المجال'}</h3><div class="bars">${types.map(([k,[c,n]])=>bar(k,c,n)).join('')}</div></div>
    <div><h3>${uw?'وحدات تحتاج مراجعة في هذا الاختبار':'مهارات تحتاج مراجعة في هذا الاختبار'}</h3>${skills.length?`<div class="weak">${skills.slice(0,5).map(s=>`<div class="w ${s.p>=50?'m':''}"><b>${esc(s.k)}</b>أجبت صحيحاً عن ${ar(s.c)} من ${ar(s.n)}<div class="tip">${md(tipOf(s.k))}</div></div>`).join('')}</div>`:'<p>أجبت عن جميع الأسئلة إجابة صحيحة.</p>'}</div></div>
   </div>
@@ -2191,12 +2229,13 @@ let recTr=null;
 function record(){if(!recTr||!inMyTrack(recTr)){const l=[...DB.attempts].reverse().find(a=>inMyTrack(atTr(a)));recTr=l?atTr(l):mySubjects()[0]}const s=stats(recTr),st=DB.student,TL=inTrack(recTr),bio=unitW(recTr),U=bio?'الوحدة':'المهارة';
   $('view').innerHTML=`<section class="band"><div class="wrap">
   <h2>سجلي وتحليل أدائي</h2>${contactBox(recTr)}<p class="small">نتائجك مرتبطة بحسابك برقم جوالك، وتحليل المهارات هنا من محاولات هذا الجهاز. بيانات حسابك لا تُشارك مع جهات خارجية، ولا تظهر إلا للمشرف والمدربين.</p>
-  <div class="card alt"><div class="form"><label>اسم الطالب<input id="sName" value="${esc(st.name)}" readonly></label><label>اسم المستخدم<input value="${esc(st.username||'')}" dir="ltr" readonly></label><label>رقم الجوال<input id="sPhone" type="tel" dir="ltr" value="${esc(st.phone||'')}" readonly></label><label>الصف الدراسي<input id="sCls" value="${esc(st.cls)}" readonly></label><label>المدينة<input value="${esc(st.city||'')}" readonly></label><label>المسار الدراسي<input value="${esc(studyTrackLabel(myTrack()))}" readonly></label></div>
+  <div class="card alt"><div class="form"><label>اسم الطالب<input id="sName" value="${esc(st.name)}" readonly></label><label>اسم المستخدم<input value="${esc(st.username||'')}" dir="ltr" readonly></label><label>رقم الجوال<input id="sPhone" type="tel" dir="ltr" value="${esc(st.phone||'')}" readonly></label><label>جوال ولي الأمر (واتساب)<span class="row" style="flex-wrap:nowrap;gap:6px"><input id="sParentPhone" type="tel" dir="ltr" value="${esc(st.parentPhone||'')}" placeholder="05xxxxxxxx"><button type="button" class="sm pri" id="parentSave">حفظ</button></span></label><label>الصف الدراسي<input id="sCls" value="${esc(st.cls)}" readonly></label><label>المدينة<input value="${esc(st.city||'')}" readonly></label><label>المسار الدراسي<input value="${esc(studyTrackLabel(myTrack()))}" readonly></label></div>
    <fieldset class="trackpick" style="margin-top:14px"><legend>مسارك الدراسي</legend>
     <p class="small" style="margin:0 0 8px">المنصة تعرض لك مواد مسارك بس. غيّره هنا لو احتجت، ونتائجك القديمة محفوظة زي ما هي.</p>
     ${trackCards('myTrack',myTrack())}
     <div class="row" style="margin-top:10px"><button type="button" class="pri" id="trackSave">حفظ المسار</button><span class="small" id="trackMsg"></span></div>
    </fieldset>
+   ${normPhone(st.parentPhone)?'':'<p class="small err" style="margin:8px 0 0">أضف رقم جوال ولي الأمر حتى تصله تقارير متابعتك عبر واتساب.</p>'}
    <p class="small" style="margin:8px 0 0">لتعديل الاسم أو الجوال أو الصف أو المدينة تواصل مع مشرف المنصة. <a href="#spass">تغيير كلمة المرور</a></p>
    <div class="row" style="margin-top:12px"><a class="btn wa" id="sWa" href="${waLink(recTr)}" target="_blank" rel="noopener">إرسال التقرير عبر واتساب</a><button id="sCopy">نسخ التقرير</button><span class="small" id="sMsg"></span></div>
    <p class="small" style="margin:8px 0 0">يُفتح واتساب برسالة جاهزة فيها نتائجك في ${TRK[recTr].name} إلى مدرب المادة، وتضغط أنت زر الإرسال. لإرسال مادة أخرى اخترها من الأزرار بالأسفل.</p></div>
@@ -2213,6 +2252,12 @@ function record(){if(!recTr||!inMyTrack(recTr)){const l=[...DB.attempts].reverse
    <div class="row" style="margin-top:14px"><button id="sClear" style="color:var(--bad)">مسح السجل</button></div></div>`}
   </div></section>`;
   $('sWa').href=waLink(recTr);
+  $('parentSave').onclick=async()=>{const v=normPhone($('sParentPhone').value),m=$('sMsg');
+    if(!v){m.textContent='اكتب جوال ولي الأمر السعودي صحيحاً يبدأ بـ 05.';$('sParentPhone').focus();return}
+    $('parentSave').disabled=true;
+    try{const j=await api('studentParentPhone',{parentPhone:v});DB.student.parentPhone=(j.student&&j.student.parentPhone)||v;saveDB();record();
+      const mm=$('sMsg');if(mm)mm.textContent='تم حفظ جوال ولي الأمر.'}
+    catch(x){$('parentSave').disabled=false;m.textContent=x.message}};
   $('trackSave').onclick=()=>{const sel=(document.querySelector('input[name=myTrack]:checked')||{}).value||'';
     if(!sel||sel===myTrack()){$('trackMsg').textContent=sel?'ده مسارك الحالي أصلاً.':'اختر مساراً أولاً.';return}
     modal('<h3>تغيير المسار</h3><p>مسارك الحالي «'+studyTrackLabel(myTrack())+'»، وهتغيّره إلى «'+studyTrackLabel(sel)+'». بعد الحفظ هتظهر لك مواد المسار الجديد بس، ونتائجك السابقة محفوظة.</p>',
