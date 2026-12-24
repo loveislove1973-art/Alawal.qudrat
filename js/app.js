@@ -1826,7 +1826,8 @@ const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-ti
 /* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
 const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
 function route(){paintHeader();let h=location.hash.slice(1)||'home';
-  if(h==='staff'||(h==='live'&&staffS())){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
+  const staffPreview=staffS()&&['staff','live','tests','lessons','pdfs'].includes(h)||staffS()&&/^(g|t|l)-\w+$/.test(h);
+  if(staffPreview){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
   else if(studentOK()&&DB.account.mustChange&&h!=='spass'&&h!=='logout'){if(location.hash!=='#spass'){history.replaceState(null,'','#spass')}h='spass'}
   else if(studentOK()&&h==='login')h='home';
   if(h==='exam'&&!X)h='home';if(h==='result'&&!lastResult&&!DB.attempts.length)h='home';
