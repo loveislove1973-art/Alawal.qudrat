@@ -1826,8 +1826,8 @@ const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-ti
 /* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
 const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
 function route(){paintHeader();let h=location.hash.slice(1)||'home';
-  const staffPreview=staffS()&&['staff','live','tests','lessons','pdfs'].includes(h)||staffS()&&/^(g|t|l)-\w+$/.test(h);
-  if(staffPreview){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
+  const publicPreview=['tests','live','lessons','pdfs','subscription','tools'].includes(h)||/^(g|t|l)-\w+$/.test(h);
+  if(h==='staff'||publicPreview){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
   else if(studentOK()&&DB.account.mustChange&&h!=='spass'&&h!=='logout'){if(location.hash!=='#spass'){history.replaceState(null,'','#spass')}h='spass'}
   else if(studentOK()&&h==='login')h='home';
   if(h==='exam'&&!X)h='home';if(h==='result'&&!lastResult&&!DB.attempts.length)h='home';
@@ -1836,7 +1836,8 @@ function route(){paintHeader();let h=location.hash.slice(1)||'home';
   if(studentOK()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg)))){h='tests';arg=null}
   if(!VIEWS[h])h='home';
   document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
-  $('nav').hidden=h==='login'||h==='staff'||h==='spass';$('xbar').hidden=h!=='exam';
+  $('nav').hidden=h==='exam'||h==='spass';$('xbar').hidden=h!=='exam';
+  document.querySelectorAll('#nav a').forEach(a=>{const r=a.dataset.r;a.hidden=!studentOK()&&['record','plan','logout'].includes(r)});
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'||h==='bank'?'tests':h)));
   const fab=$('fab');if(fab)fab.href=waContact(h==='track'?arg:null);
   clearInterval(tick);clearInterval(liveTick);VIEWS[h](arg);
