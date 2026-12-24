@@ -115,6 +115,15 @@ function askStudent(after){
   modal('<h3>سجّل دخولك أولاً</h3><p>الاختبارات والتدريب لحسابات الطلاب المفعّلة. سجّل الدخول باسم المستخدم أو الجوال، أو أنشئ حساباً جديداً وفعّله عبر واتساب.</p>',
     [['رجوع'],['دخول الطالب','pri',()=>go('login')]])}
 let X=load(LX,null);   // اختبار جارٍ
+/* ترتيب الخيارات ثابت أ ب ج د دائماً حتى يطابق الحرف نص الخيار؛
+   اختبار جارٍ بدأ قبل هذا التعديل تُردّ إجاباته المعروضة إلى ترتيبها الأصلي مرة واحدة */
+if(X&&!X.fixedOpts){try{
+  if(X.bank&&X.bank.optMap){Object.entries(X.ans||{}).forEach(([i,v])=>{const m=X.bank.optMap[+i];if(m&&m[v]!=null)X.ans[i]=m[v]});
+    if(Array.isArray(X.bank.qs))X.bank.qs.forEach((q,i)=>{const m=X.bank.optMap[i];if(m&&q.choices){const orig=[];m.forEach((o,d)=>orig[o]=q.choices[d]);q.choices=orig}});
+    X.bank.optMap=X.bank.optMap.map(m=>m.map((_,i)=>i))}
+  else if(X.optMap){Object.entries(X.ans||{}).forEach(([i,v])=>{const oi=X.qOrder?X.qOrder[+i]:+i,m=X.optMap[oi];if(m&&m[v]!=null)X.ans[i]=m[v]});
+    X.optMap=X.optMap.map(m=>m.map((_,i)=>i))}
+  X.fixedOpts=1;save(LX,X)}catch(e){}}
 let lastResult=null;
 const saveDB=()=>save(LS,DB),saveX=()=>save(LX,X);
 
@@ -1345,7 +1354,7 @@ function liveForm(codes){
 
 /* ================= بنك الأسئلة ================= */
 /* أسئلة البنك واختباراته في جدول Google، ولا تصل الإجابة الصحيحة إلى جهاز الطالب إلا بعد التسليم.
-   خيارات كل سؤال تُخلط لكل طالب، وoptMap يحفظ ترتيب الخلط لردّ الإجابة إلى ترتيبها الأصلي عند التصحيح. */
+   ترتيب الخيارات ثابت أ ب ج د كما في مصدر السؤال، فلا يختلف حرف الدائرة عن نص الخيار. */
 const subjName=c=>TRK[c]?TRK[c].name:(c||'');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 /* خلط ثابت ببذرة رقم المحاولة، فلا يتغير ترتيب الخيارات إن أُعيد تجهيز الاختبار نفسه */
@@ -1388,16 +1397,16 @@ function startBankExam(examId){const e=(PUBEX&&PUBEX.list||[]).find(x=>String(x.
     $('modal').innerHTML='';
     const ex=j.exam||{},qs0=j.questions||[];
     if(!qs0.length)return modal('<h3>لا توجد أسئلة</h3><p>لا توجد أسئلة متاحة في هذا الاختبار حالياً.</p>',[['رجوع','pri']]);
-    const rand=seedRand(attemptId),optMap=qs0.map(q=>perm((q.choices||[]).length,rand));
+    const optMap=qs0.map(q=>(q.choices||[]).map((_,i)=>i));
     const qs=qs0.map((q,i)=>{const m=bankQ(q);m.choices=optMap[i].map(o=>q.choices[o]);return m});
     const title=ex.title||(e&&e.title)||'اختبار بنك الأسئلة',subject=ex.subject||(e&&e.subject)||'qudrat',minutes=+ex.minutes||(e&&e.minutes)||qs.length;
     registerBankTest({id:'bank:'+examId,title,track:subject,minutes,n:qs.length,bank:'اختبار من بنك الأسئلة',questions:qs});
     toSheet('بدء اختبار',{track:subjName(subject),test:title});
     X={tid:'bank:'+examId,cur:0,ans:{},flag:{},endAt:Date.now()+minutes*60000,screen:'exam',filter:'all',
-       bank:{examId,attemptId,qids:qs0.map(q=>q.id),optMap,review:ex.review,qs,subject,title,minutes}};
+       bank:{examId,attemptId,qids:qs0.map(q=>q.id),optMap,review:ex.review,qs,subject,title,minutes},fixedOpts:1};
     saveX();go('exam')};
   if(X)return modal(`<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت هذا الاختبار فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>`,[['رجوع'],['ابدأ الاختبار الجديد','pri',begin]]);
-  modal(`<h3>${esc(e?e.title:'اختبار بنك الأسئلة')}</h3><p>${e?`${ar(e.count)} سؤالاً في ${ar(e.minutes)} دقيقة. `:''}اختبار من بنك الأسئلة، وتُخلط خيارات كل سؤال. يمكنك التنقل بين الأسئلة وتمييز ما تريد مراجعته، وينتهي الاختبار تلقائياً عند انتهاء الوقت.${e&&e.attempts?` المحاولات المسموحة: ${ar(e.attempts)}.` :''}${e&&!e.review?' مراجعة الإجابات معطّلة في هذا الاختبار.':''}</p>`,[['رجوع'],['ابدأ الآن','pri',begin]])}
+  modal(`<h3>${esc(e?e.title:'اختبار بنك الأسئلة')}</h3><p>${e?`${ar(e.count)} سؤالاً في ${ar(e.minutes)} دقيقة. `:''}اختبار من بنك الأسئلة، وترتيب الخيارات ثابت أ ب ج د. يمكنك التنقل بين الأسئلة وتمييز ما تريد مراجعته، وينتهي الاختبار تلقائياً عند انتهاء الوقت.${e&&e.attempts?` المحاولات المسموحة: ${ar(e.attempts)}.` :''}${e&&!e.review?' مراجعة الإجابات معطّلة في هذا الاختبار.':''}</p>`,[['رجوع'],['ابدأ الآن','pri',begin]])}
 
 const gradeBank=(meta,answersOriginal,sec,timeout)=>api('gradeBankExam',{examId:meta.examId,attemptId:meta.attemptId,qids:meta.qids,answers:answersOriginal,
   student:stuPayload(),minutes:Math.round(sec/60),timeout:!!timeout,device:navigator.userAgent.slice(0,120)});
@@ -1580,7 +1589,7 @@ async function examsTab(){const B=$('sBody');
   const L=SF.exams;
   const ready=TESTS.filter(t=>!String(t.id).startsWith('bank:'));
   B.innerHTML=`<div class="card" style="margin-bottom:14px"><h3>الاختبارات الجاهزة في المنصة: ${ar(ready.length)} اختباراً</h3><p class="small">هذه الصفحة لإنشاء اختبارات إضافية مولّدة من بنك الأسئلة فقط، وليست قائمة الاختبارات الجاهزة. الاختبارات الجاهزة تظهر للطالب من صفحة «الاختبارات» ثم اختيار المادة.</p><a class="btn pri" href="#tests">عرض الاختبارات الجاهزة</a></div>
-   <div class="row" style="justify-content:space-between;margin-bottom:12px"><p class="small" style="margin:0">تُسحب أسئلة الاختبار من البنك عند بدء كل طالب، وتُخلط خيارات كل سؤال. الاختبار المفتوح يظهر للطلاب في صفحة الاختبارات وصفحة المادة.</p>
+   <div class="row" style="justify-content:space-between;margin-bottom:12px"><p class="small" style="margin:0">تُسحب أسئلة الاختبار من البنك عند بدء كل طالب، وترتيب الخيارات ثابت أ ب ج د. الاختبار المفتوح يظهر للطلاب في صفحة الاختبارات وصفحة المادة.</p>
     <button class="pri" id="exNew">اختبار جديد</button></div>
    <div id="exForm"></div>
    ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>العنوان</th><th>المادة</th><th>الأسئلة</th><th>المهارات</th><th>المدة</th><th>المحاولات</th><th>الوصول</th><th>الحالة</th><th>المتاح في البنك</th><th>أنشأه</th><th></th></tr></thead><tbody>
@@ -2038,8 +2047,8 @@ async function startTest(i){const t=TESTS[i];if(!t)return;
   if(!studentOK())return askStudent(()=>startTest(i));
   const begin=()=>{toSheet('بدء اختبار',{track:TRK[trOf(t)].name,test:t.title});
     const seed=uid(),rand=seedRand(seed),qOrder=perm(t.questions.length,rand),
-      optMap=t.questions.map(q=>q.compare?[0,1,2,3]:perm((q.choices||[]).length,rand));
-    X={tid:t.id,cur:0,ans:{},flag:{},endAt:Date.now()+t.minutes*60000,screen:'exam',filter:'all',seed,qOrder,optMap};saveX();go('exam')};
+      optMap=t.questions.map(q=>(q.choices||[]).map((_,i)=>i));
+    X={tid:t.id,cur:0,ans:{},flag:{},endAt:Date.now()+t.minutes*60000,screen:'exam',filter:'all',seed,qOrder,optMap,fixedOpts:1};saveX();go('exam')};
   if(X&&X.tid!==t.id)return modal(`<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت ${esc(fullName(t))} فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>`,[['رجوع'],['ابدأ الاختبار الجديد','pri',begin]]);
   if(X)return go('exam');
   const bio=byUnit(trOf(t));
