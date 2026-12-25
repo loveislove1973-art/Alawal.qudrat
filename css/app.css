@@ -750,3 +750,6 @@ body.inexam .channels{display:none}
   .nav::-webkit-scrollbar{display:none}
   .nav a{flex:none}
 }
+
+/* هوية فاتن للحلول البرمجية */
+.vendor-credit{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vendor-credit img{width:42px;height:42px;object-fit:contain}.vendor-credit b{color:#f0c13a}

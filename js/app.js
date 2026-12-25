@@ -1,7 +1,7 @@
 /* منصة سلسلة الأول: القدرات والتحصيلي، منطق التطبيق */
 {
 /* ================= إعدادات ================= */
-const CFG={sheetUrl:'https://script.google.com/macros/s/AKfycbx2diTRwTvZwr9ch4YwN7_RvpFgOHeyH15pQeIN5IhtGhpTavcYp-KAS9MHngTQTfh8/exec',whatsapp:'966566379404',author:'أ. السعيد محمد عبدالعزيز البيلي',authorRole:'مشرف القدرات والتحصيل الدراسي بمدارس أجيال الحديثة، المدينة المنورة',authorTitle:'مؤسس المنصة ومشرفها العام',bioAuthor:'أ. ياسر شحاتة',chemAuthor:'أ. أحمد الدكروري',verbalAuthor:'د. عصام قرني',physAuthor:'أ. أحمد الدكروري',mathDir:'rtl',dev:'م. فاتن السعيد البيلي',
+const CFG={sheetUrl:'https://script.google.com/macros/s/AKfycbx2diTRwTvZwr9ch4YwN7_RvpFgOHeyH15pQeIN5IhtGhpTavcYp-KAS9MHngTQTfh8/exec',whatsapp:'966566379404',author:'فاتن للحلول البرمجية',authorRole:'إدارة: المهندسة فاتن السعيد البيلي',authorTitle:'المشرف العام',supervisor:'أ. السعيد محمد عبدالعزيز البيلي',bioAuthor:'أ. ياسر شحاتة',chemAuthor:'أ. أحمد الدكروري',verbalAuthor:'د. عصام قرني',physAuthor:'أ. أحمد الدكروري',mathDir:'rtl',dev:'م. فاتن السعيد البيلي',
  /* رقم واتساب لكل مادة، وما ليس له رقم يذهب إلى مشرف المنصة. tphys محجوز للفيزياء عند إضافتها */
  phones:{tahsili:'966550128799',tchem:'966541513779',tphys:'966541513779',qverbal:'966598960882'}};
 /* الأقسام في الصفحة الرئيسية، ولكل قسم فروعه */
@@ -36,7 +36,7 @@ const unitW=tr=>byUnit(tr)&&tr!=='qverbal';
 const nTests=n=>ar(n)+(n>=3&&n<=10?' اختبارات':' اختباراً');
 const trOf=t=>(t&&t.track)||'qudrat';
 const atTr=a=>a.tr||trOf(TESTS.find(t=>t.id===a.tid));
-const waContact=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent((tr?'السلام عليكم، أنا ':'السلام عليكم أستاذ السعيد، أنا ')+(DB.student.name||'طالب')+' من منصة الأول، وعندي استفسار'+(tr?' في '+TRK[tr].name:'')+': ')}`;
+const waContact=tr=>`https://wa.me/${ph(tr)}?text=${encodeURIComponent((tr?'السلام عليكم، أنا ':'السلام عليكم، أنا ')+(DB.student.name||'طالب')+' من منصة الأول، وعندي استفسار'+(tr?' في '+TRK[tr].name:'')+': ')}`;
 const phTxt=tr=>'0'+ph(tr).slice(3);
 const phoneTxt='0'+CFG.whatsapp.slice(3);
 const contactBox=tr=>`<div class="contact"><b>${tr?'للتواصل في '+TRK[tr].name:'للتواصل مع مشرف المنصة'}</b><div class="row"><a class="btn wa" href="${waContact(tr)}" target="_blank" rel="noopener">مراسلة عبر واتساب</a><a class="btn" href="tel:+${ph(tr)}">اتصال هاتفي</a></div></div>`;
@@ -45,7 +45,7 @@ const TEAM_STATIC=[{name:'أ. ياسر شحاتة',tracks:['التحصيلي، �
 const trLabel=tracks=>{const g={};tracks.forEach(t=>{const [a,b]=t.split('، ');(g[a]??=[]).push(b||'')});return Object.entries(g).map(([a,b])=>b.filter(Boolean).length?a+'، '+b.filter(Boolean).join(' و'):a).join('؛ ')};
 const titled=n=>String(n||'').replace(/^أ\.\s*/,'الأستاذ ').replace(/^د\.\s*/,'الدكتور ').replace(/^م\.\s*/,'المهندس ');
 const teamList=()=>{const L=TEAM&&Array.isArray(TEAM.list)?TEAM.list:TEAM_STATIC,ix=t=>Math.min(...t.tracks.map(x=>{const i=TRL.findIndex(k=>TRK[k].name===x);return i<0?99:i}),99);return L.slice().sort((a,b)=>ix(a)-ix(b))};
-const teamBox=dark=>`<div class="team ${dark?'dk':''}" data-team="${dark?1:0}"><div><span>${CFG.authorTitle}</span><b>${CFG.author}</b><small>${CFG.authorRole}</small><em>إعداد المادة العلمية والاختبارات: القدرات (الكمي) والتحصيلي (الرياضيات)</em></div>${teamList().map(c=>`<div><span>${esc(trLabel(c.tracks))}</span><b>${esc(titled(c.name))}</b><small>${c.tracks.length>1?'مدرب المواد':'مدرب المادة'}</small></div>`).join('')}<div class="dev"><span>برمجة المنصة</span><b>${CFG.dev.replace('م. ','المهندسة ')}</b></div></div>`;
+const teamBox=dark=>`<div class="team ${dark?'dk':''}" data-team="${dark?1:0}"><div><span>${CFG.authorTitle}</span><b>${CFG.supervisor}</b><small>${CFG.author}</small><em>إعداد المادة العلمية والاختبارات: القدرات (الكمي) والتحصيلي (الرياضيات)</em></div>${teamList().map(c=>`<div><span>${esc(trLabel(c.tracks))}</span><b>${esc(titled(c.name))}</b><small>${c.tracks.length>1?'مدرب المواد':'مدرب المادة'}</small></div>`).join('')}<div class="dev"><span>فاتن للحلول البرمجية · برمجة المنصة</span><b>${CFG.dev.replace('م. ','المهندسة ')}</b><small dir="ltr">Faten Software Solutions</small></div></div>`;
 let TEAM=null,teamAsked=false;
 const coachOf=tr=>{if(!TEAM||!Array.isArray(TEAM.list))return CFG[AUTH[tr]];const L=TEAM.list.filter(c=>c.tracks.includes(TRK[tr].name));return L.length?L.map(c=>c.name).join(' و'):AUTH[tr]==='author'?CFG.author:''};
 function paintTeam(){document.querySelectorAll('[data-team]').forEach(el=>{el.outerHTML=teamBox(el.dataset.team==='1')});const f=document.getElementById('footTeam');if(f)f.textContent=teamList().map(c=>trLabel(c.tracks)+': '+titled(c.name)).join(' · ')}
