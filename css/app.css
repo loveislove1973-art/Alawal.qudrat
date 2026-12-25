@@ -707,3 +707,46 @@ body.inexam .channels{display:none}
 @media(max-width:560px){.channel-card{flex-direction:column;text-align:center}.channels-head{justify-content:center;text-align:center}}
 @media(prefers-reduced-motion:reduce){.channels-head img{animation:none!important}}
 @media print{.channels{display:none!important}}
+
+/* ---- دفتر أخطائي الذكي وتحدي الأسبوع ---- */
+.growthgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:14px;margin:18px 0}
+.growthcard{display:flex;gap:14px;align-items:center;text-decoration:none;color:#fff;border-radius:18px;padding:18px;box-shadow:0 12px 28px rgba(16,31,77,.2);border:1.5px solid rgba(255,216,77,.55)}
+.growthcard.mistakes{background:linear-gradient(135deg,#101f4d,#1f3b8f 65%,#274b9f)}
+.growthcard.challenge{background:linear-gradient(135deg,#3a2c00,#8a6500 55%,#b8860b)}
+.growthcard:hover{filter:brightness(1.07)}
+.growthic{font-size:40px;flex:none;line-height:1}
+.growthbody{flex:1;min-width:0}
+.growthbody b{display:block;font-size:21px;line-height:1.35}
+.growthbody small{opacity:.92;line-height:1.7}
+.growthnum{flex:none;background:#ffd84d;color:#16285f;font-weight:900;font-size:22px;border-radius:999px;min-width:52px;height:52px;display:grid;place-items:center;padding:0 10px}
+.growthresult{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:18px;border:1.5px solid var(--goldB);background:var(--goldBg);border-radius:14px;padding:13px 16px;line-height:1.8}
+.mkhead{margin:24px 0 12px}
+.mistakelist{display:grid;gap:16px}
+.mistakecard{border-top:4px solid var(--line)}
+.mistakecard.due{border-top-color:#d92d20}
+.mistakecard.mastered{border-top-color:#2e8b57;opacity:.88}
+.mistakemeta{gap:8px;margin-bottom:10px;align-items:center}
+.mistakecard .fig img{max-width:100%;height:auto}
+.reasonrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.reasonchip{min-height:40px;padding:5px 14px;border-radius:999px;font-size:15px;font-weight:500}
+.reasonchip.on{background:var(--navy2);border-color:var(--navy2);color:#fff}
+.chrules{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.chrules li{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px}
+.chrules small{display:block;color:var(--mute);line-height:1.7}
+.lbtable{width:100%;border-collapse:collapse}
+.lbtable th,.lbtable td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:start}
+.lbtable tr.me{background:var(--goldBg);font-weight:700}
+.sharecanvas{width:100%;max-width:460px;height:auto;display:block;margin:0 auto;border-radius:16px;box-shadow:0 12px 28px rgba(16,31,77,.25)}
+@media(max-width:640px){
+  .growthcard{padding:15px}.growthic{font-size:32px}.growthbody b{font-size:19px}
+  .mistakecard .prch button{font-size:16px}
+  .lbtable th,.lbtable td{padding:8px 7px;font-size:15px}
+}
+@media print{.growthgrid,.sharecanvas{display:none!important}}
+.newshero .small{color:#dbe4ff}
+@media(max-width:1500px){.nav a{padding:8px 9px}}
+@media(max-width:900px){
+  .nav{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none;padding-bottom:2px}
+  .nav::-webkit-scrollbar{display:none}
+  .nav a{flex:none}
+}

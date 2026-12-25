@@ -211,6 +211,11 @@ function nextTestOf(tr){const done=new Set(DB.attempts.map(a=>a.tid));
   const f=inTrack(tr).find(([t])=>!done.has(t.id));return f?{t:f[0],i:f[1]}:null}
 /* مهام الأسبوع: تشخيص لمن لم يبدأ، ثم نقاط الضعف، ثم اختبارات جديدة، ثم إعادة الأقل نتيجة */
 function studyTasks(){const tasks=[],weak=weakAcross(),at=myAttempts();
+  const dueMistakes=GROWTH&&GROWTH.summary?GROWTH.summary.due:0;
+  if(dueMistakes)tasks.push({id:'mistakes:due:'+dayKey(Date.now()),kind:'دفتر أخطائي',
+    title:'راجع '+ar(dueMistakes)+' من أخطائك المستحقة اليوم',
+    desc:'مراجعة متباعدة بعد يوم و٣ و٧ أيام حتى تتقن كل سؤال، وكل مراجعة صحيحة نقاط في تحدي الأسبوع.',
+    href:'#mistakes',cta:'افتح دفتر أخطائي'});
   if(!at.length){for(const tr of mySubjects().slice(0,2)){const nx=nextTestOf(tr);
       if(nx)tasks.push({id:'diag:'+nx.t.id,kind:'تشخيص',title:'اختبار تشخيصي: '+TRK[tr].name+' · '+nx.t.title,desc:'ابدأ به لتعرف مستواك ونقاط ضعفك، وستُبنى خطتك على نتيجته.',href:'#t-'+tr,cta:'ابدأ من المادة'})}
     tasks.push({id:'goal:set',kind:'هدف',title:'اختر هدفك الأسبوعي',desc:'هدف صغير ثابت كل أسبوع أفضل من حماس يوم واحد.',href:'#plan',cta:'اختر الهدف بالأسفل'});
@@ -282,7 +287,7 @@ function planBox(){const p=planState(),tasks=studyTasks(),weak=weakAcross();
   <p class="small" style="margin:8px 0 0">رقم ولي الأمر محفوظ في حسابك ولا يظهر إلا لك وللمشرف والمدربين، والإرسال بيدك من واتساب. كل الاختبارات والشروحات والبث متاحة مجاناً الآن، بدون بطاقة دفع وبدون اشتراك.</p>
  </div>`}
 function planMini(){const p=planState(),nx=studyTasks().find(t=>!p.done[t.id]);
-  return `${reminderBanner()}<div class="card planbox" style="margin-top:18px">
+  return `${reminderBanner()}<div id="growthCards">${growthCards()}</div><div class="card planbox" style="margin-top:18px">
   <div class="row" style="justify-content:space-between"><h3 style="margin:0">🗓️ خطتي وهدفي الأسبوعي</h3><a class="btn pri" href="#plan">افتح الخطة كاملة</a></div>
   ${goalBar(p)}
   ${nx?`<p style="margin:10px 0 0"><b>خطوتك القادمة:</b> ${esc(nx.title)} <a href="${nx.href}">${esc(nx.cta)} ‹</a></p>`:'<p style="margin:10px 0 0">أنجزت مهام خطتك الحالية، أحسنت! ستتجدد الخطة بعد اختبارك القادم.</p>'}
@@ -309,9 +314,9 @@ function bindPlan(rerender){const redraw=()=>{if(rerender)rerender()};
 function planView(){$('view').innerHTML=`<section class="band"><div class="wrap" style="max-width:1000px">
   <h2>خطة مذاكرتي</h2>
   <p class="small">خطتك تُبنى من نتائجك الفعلية: أضعف مهاراتك أولاً، ثم الاختبارات التي لم تؤدِّها، ثم إعادة أقل نتائجك. اختياراتك (الهدف والمهام والتذكير) محفوظة على هذا الجهاز لحسابك، ولا تُرسل لأحد إلا ملخصاً تشاركه بنفسك.</p>
-  ${reminderBanner()}${planBox()}
+  ${reminderBanner()}<div id="growthCards">${growthCards()}</div>${planBox()}
   <div class="row" style="margin-top:16px"><a class="btn" href="#tests">الاختبارات</a><a class="btn" href="#lessons">الشروحات</a><a class="btn" href="#live">🔴 البث المباشر</a><a class="btn" href="#record">سجلي وتحليلي</a></div>
- </div></section>`;bindPlan(planView)}
+ </div></section>`;bindPlan(planView);fillGrowthCards().then(()=>{if(location.hash.slice(1)==='plan')bindPlan(planView)})}
 
 
 /* ================= المشرف والمدربون ================= */
@@ -526,6 +531,295 @@ async function newsTab(){
     const a=SF.news.find(x=>x.id===b.dataset.anCopy);
     try{await navigator.clipboard.writeText(waText(a));b.textContent='اتنسخ ✓'}catch(x){prompt('انسخ نص واتساب:',waText(a))}});
 }
+
+
+/* ================= دفتر أخطائي الذكي وتحدي الأسبوع =================
+   الأخطاء والنقاط محفوظة في الخادم مرتبطة بحساب الطالب، فتظهر على أي جهاز.
+   نص السؤال الجاهز وصورته يُقرآن من ملف بيانات الاختبار كما هما، وسؤال البنك
+   يأتي من الخادم بلا إجابة ولا شرح. التصحيح عند إعادة المحاولة في الخادم،
+   ولا يظهر الشرح إلا بعد أن يجيب الطالب. المراجعة بعد يوم ثم ٣ ثم ٧ أيام. */
+const MISTAKE_REASONS={concept:'ما فهمت الفكرة',calculation:'غلطة حساب',time:'ضغط الوقت',careless:'تسرّع وقلة تركيز',reading:'ما قرأت السؤال كويس'};
+const STAGE_LABEL=['مراجعة أولى','مراجعة ثانية','مراجعة أخيرة','متقن'];
+let GROWTH=null; // ملخص الدفتر والتحدي للشارة وبطاقات الرئيسية وخطتي
+const growthKey=()=>'alawal-growth-'+((DB.student&&DB.student.username)||'guest');
+function paintMistakeBadge(){
+  const b=$('mistakeBadge');if(!b)return;
+  const n=GROWTH&&GROWTH.summary?GROWTH.summary.due:0;
+  b.hidden=!n;b.textContent=n?ar(n):'';
+  b.setAttribute('aria-label',n?ar(n)+' أخطاء مستحقة للمراجعة اليوم':'');
+}
+async function getGrowth(force){
+  if(!studentOK()){GROWTH=null;paintMistakeBadge();return null}
+  if(!force&&GROWTH&&Date.now()-GROWTH.t<5*60000)return GROWTH;
+  try{
+    const [m,c]=await Promise.all([api('mistakesSummary'),api('challenge')]);
+    GROWTH={t:Date.now(),summary:m.summary,challenge:c.me,week:c.week};
+    save(growthKey(),GROWTH);
+  }catch(e){GROWTH=GROWTH||load(growthKey(),null)}
+  paintMistakeBadge();return GROWTH;
+}
+const subjLabel=code=>TRK[code]?TRK[code].short:(code||'');
+const dueLabel=m=>m.mastered?'متقن ✓':m.dueNow?'مستحق اليوم':('يستحق '+dstr(new Date(m.due+'T12:00:00').getTime()));
+function growthCards(){
+  const s=GROWTH&&GROWTH.summary,c=GROWTH&&GROWTH.challenge;
+  return `<div class="growthgrid">
+   <a class="growthcard mistakes" href="#mistakes">
+     <span class="growthic">📓</span>
+     <span class="growthbody"><b>دفتر أخطائي الذكي</b>
+     <small>${s?(s.due?ar(s.due)+' سؤال مستحق للمراجعة اليوم':s.active?ar(s.active)+' خطأ في الدفتر، ولا شيء مستحق اليوم':'دفترك فاضي، أحسنت'):'أخطاؤك ترجع لك بمراجعة متباعدة حتى تتقنها'}</small></span>
+     ${s&&s.due?`<span class="growthnum">${ar(s.due)}</span>`:''}
+   </a>
+   <a class="growthcard challenge" href="#challenge">
+     <span class="growthic">🏆</span>
+     <span class="growthbody"><b>تحدي الأسبوع</b>
+     <small>${c?ar(c.points)+' نقطة'+(c.rank?' · ترتيبك '+ar(c.rank)+' من '+ar(c.participants):' · ابدأ أول اختبار وادخل الترتيب'):'نقاط على التحسن والاستمرارية وإعادة أخطائك'}</small></span>
+     ${c&&c.points?`<span class="growthnum">${ar(c.points)}</span>`:''}
+   </a>
+  </div>`;
+}
+async function fillGrowthCards(){
+  const box=$('growthCards');if(!box)return;
+  await getGrowth();
+  if($('growthCards'))$('growthCards').innerHTML=growthCards();
+}
+
+/* ---- صفحة دفتر الأخطاء ---- */
+let MKF={subject:'',sel:{},res:{},busy:{}};
+async function mistakesView(){
+  const V=$('view');
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:1000px">${crumbs(['دفتر أخطائي'])}
+   <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>📓 دفتر أخطائي الذكي</h2>
+   <p>كل سؤال أخطأت فيه يرجع لك هنا بمراجعة متباعدة: بعد يوم، ثم ٣ أيام، ثم ٧ أيام، حتى تتقنه. صنّف سبب خطئك لتفهم نمطك.</p></div></div>
+   <p class="loading">جارٍ تحميل دفتر أخطائك...</p></div></section>`;
+  let j;
+  try{j=await api('mistakes')}
+  catch(e){
+    if(location.hash.slice(1)!=='mistakes')return;
+    V.innerHTML=`<section class="band"><div class="wrap" style="max-width:1000px">${crumbs(['دفتر أخطائي'])}
+     <div class="card"><h2>📓 دفتر أخطائي الذكي</h2><p class="err">${esc(e.message)}</p>
+     <p>لو ظهرت لك رسالة عن نسخة السكربت، فالدفتر يحتاج نشر إصدار الخادم الجديد من المشرف، وبعدها يشتغل على طول وأخطاؤك من يومها تتسجل تلقائياً.</p>
+     <div class="row"><button class="pri" id="mkRe">إعادة المحاولة</button><a class="btn" href="#tests">الاختبارات</a><a class="btn" href="#plan">خطتي</a></div></div></div></section>`;
+    $('mkRe').onclick=mistakesView;return;
+  }
+  if(location.hash.slice(1)!=='mistakes')return;
+  GROWTH=Object.assign(GROWTH||{},{t:Date.now(),summary:j.summary});save(growthKey(),GROWTH);paintMistakeBadge();
+  // تحميل ملفات الاختبارات الجاهزة التي فيها أخطاء، لعرض نص السؤال وصورته كما هما
+  const tids=[...new Set(j.mistakes.filter(m=>m.testId).map(m=>m.testId))];
+  await Promise.all(tids.map(async id=>{const t=TESTS.find(x=>x.id===id);if(t){try{await loadTest(t)}catch(e){}}}));
+  if(location.hash.slice(1)!=='mistakes')return;
+  paintMistakes(j);
+}
+function mistakeQuestion(m){
+  if(m.question)return Object.assign(bankQ(m.question),{skill:m.skill});
+  if(m.testId){
+    const t=TESTS.find(x=>x.id===m.testId);
+    if(t&&t.questions&&t.questions[m.questionIndex])return t.questions[m.questionIndex];
+  }
+  return null;
+}
+function reasonChips(m){
+  return `<div class="reasonrow"><span class="small">سبب الخطأ:</span>
+   ${Object.entries(MISTAKE_REASONS).map(([k,label])=>`<button type="button" class="reasonchip ${m.reason===k?'on':''}" data-mk-reason="${esc(m.id)}" data-reason="${k}">${label}</button>`).join('')}
+   <span class="small" data-mk-reason-msg="${esc(m.id)}"></span></div>`;
+}
+function mistakeCard(m){
+  const q=mistakeQuestion(m),res=MKF.res[m.id],sel=MKF.sel[m.id];
+  const cs=q?choicesOf(q):[];
+  return `<article class="card mistakecard ${m.mastered?'mastered':m.dueNow?'due':''}" data-mk-card="${esc(m.id)}">
+   <div class="row mistakemeta">
+     <span class="bdg ${m.mastered?'ok':m.dueNow?'bad':'warn'}">${dueLabel(m)}</span>
+     <span class="bdg">${esc(subjLabel(m.subject))}</span>
+     ${m.skill?`<span class="bdg">${esc(m.skill)}</span>`:''}
+     <span class="small">${esc(m.testTitle||'')}${m.testId?' · السؤال '+ar(m.questionIndex+1):''} · ${STAGE_LABEL[Math.min(m.stage,3)]}</span>
+     <span class="small">أخطأت فيه ${ar(m.wrongCount)} ${m.wrongCount===1?'مرة':'مرات'}${m.rightCount?' · أصبت '+ar(m.rightCount):''}</span>
+   </div>
+   ${q?qText(q):'<p class="err">نص هذا السؤال غير متاح حالياً. لو استمرت المشكلة تواصل مع مدرب المادة.</p>'}
+   ${q&&m.dueNow&&!res?`<div class="prch">${cs.map((c,i)=>`<button type="button" data-mk-choice="${esc(m.id)}" data-choice="${i}" class="${sel===i?'on':''}" ${MKF.busy[m.id]?'disabled':''}><span class="l">${LET[i]}</span><span>${md(c)}</span></button>`).join('')}</div>
+   <div class="row" style="margin-top:12px"><button type="button" class="pri" data-mk-retry="${esc(m.id)}" ${sel==null||MKF.busy[m.id]?'disabled':''}>${MKF.busy[m.id]?'جارٍ التصحيح...':'تأكيد الإجابة'}</button>
+   <span class="small">${sel==null?'اختر إجابتك أولاً، والشرح يظهر بعد التأكيد.':''}</span></div>`:''}
+   ${q&&!m.dueNow&&!m.mastered?`<p class="small">إجابتك السابقة: ${m.chosen<0?'لم تُجب عنها':LET[m.chosen]}. المراجعة ${dueLabel(m)} حتى تثبت المعلومة، فلا إعادة قبل موعدها.</p>
+   <div class="prch">${cs.map((c,i)=>`<button type="button" disabled><span class="l">${LET[i]}</span><span>${md(c)}</span></button>`).join('')}</div>`:''}
+   ${res?`<div class="prres ${res.correct?'ok':'no'}"><b>${res.correct?(res.mastered?'إجابة صحيحة، وأتقنت هذا السؤال خلاص 🎉':'إجابة صحيحة، أحسنت'):'إجابة خاطئة، والصحيحة '+LET[res.answer]}</b>
+     ${res.explain?`<p>${md(res.explain)}</p>`:''}
+     <p class="small">${res.mastered?'خرج من قائمة المراجعة إلى المتقن.':res.correct?'المراجعة القادمة '+dstr(new Date(res.nextDue+'T12:00:00').getTime())+'.':'يرجع لك بكرة من جديد حتى يثبت.'}${res.pointsAwarded?' · +'+ar(res.pointsAwarded)+' نقطة في تحدي الأسبوع':''}</p></div>`:''}
+   ${m.mastered?'':reasonChips(m)}
+  </article>`;
+}
+function paintMistakes(j){
+  const V=$('view'),s=j.summary;
+  const subjects=[...new Set(j.mistakes.map(m=>m.subject).filter(Boolean))];
+  const list=MKF.subject?j.mistakes.filter(m=>m.subject===MKF.subject):j.mistakes;
+  const due=list.filter(m=>m.dueNow),upcoming=list.filter(m=>!m.dueNow&&!m.mastered),mastered=list.filter(m=>m.mastered);
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:1000px">${crumbs(['دفتر أخطائي'])}
+   <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>📓 دفتر أخطائي الذكي</h2>
+   <p>كل سؤال أخطأت فيه يرجع لك بمراجعة متباعدة: بعد يوم، ثم ٣ أيام، ثم ٧ أيام، حتى تتقنه. صنّف سبب خطئك لتفهم نمطك.</p>
+   <span class="small">أخطاؤك محفوظة في حسابك وتظهر على أي جهاز تسجل منه.</span></div></div>
+   <div class="stats">
+     <div class="stat"><b>${ar(s.due)}</b><span>مستحق للمراجعة اليوم</span></div>
+     <div class="stat"><b>${ar(s.active)}</b><span>خطأ نشط في الدفتر</span></div>
+     <div class="stat"><b>${ar(s.mastered)}</b><span>سؤال أتقنته</span></div>
+     <div class="stat"><b>${ar(s.unclassified)}</b><span>بلا تصنيف سبب بعد</span></div>
+   </div>
+   ${j.bySkill.length?`<div class="card" style="margin-bottom:16px"><h3>أخطاؤك حسب المهارة</h3>
+     <div class="bars">${j.bySkill.slice(0,8).map(x=>bar(esc(x.skill)+' · '+esc(subjLabel(x.subject)),x.mastered,x.total)).join('')}</div>
+     <p class="small">الشريط يوضح ما أتقنته من كل مهارة. ${j.byReason.length?'أكثر أسباب خطئك: '+j.byReason.map(r=>esc(r.label)+' ('+ar(r.count)+')').join('، ')+'.':''}</p></div>`:''}
+   ${subjects.length>1?`<div class="tabs"><button data-mk-sub="" class="${MKF.subject?'':'on'}">كل المواد</button>${subjects.map(code=>`<button data-mk-sub="${esc(code)}" class="${MKF.subject===code?'on':''}">${esc(subjLabel(code))}</button>`).join('')}</div>`:''}
+   ${!j.mistakes.length?`<div class="card" style="text-align:center"><img src="img/mascot.svg" alt="فطين" width="90" height="90">
+     <h3>دفترك فاضي، ودي بداية ممتازة</h3>
+     <p>أول ما تخطئ في سؤال في اختبار جاهز أو مولد أو تدريب بنك الأسئلة، هيدخل هنا تلقائياً ويرجع لك بكرة للمراجعة، وبعدها بـ٣ أيام ثم ٧ حتى تتقنه.</p>
+     <div class="row" style="justify-content:center"><a class="btn pri" href="#tests">ابدأ اختباراً</a><a class="btn" href="#plan">خطتي</a><a class="btn gold" href="#challenge">تحدي الأسبوع</a></div></div>`:''}
+   ${due.length?`<h3 class="mkhead">⏰ مستحق اليوم (${ar(due.length)})</h3><div class="mistakelist">${due.map(mistakeCard).join('')}</div>`:''}
+   ${j.mistakes.length&&!due.length?`<div class="card" style="margin-bottom:16px"><h3>لا شيء مستحق اليوم، أحسنت 🎉</h3><p>أخطاؤك القادمة تحت بمواعيدها. المراجعة المتباعدة تشتغل أحسن لما ترجع للسؤال في موعده، فارجع بكرة أو كمّل اختباراً جديداً من خطتك.</p><div class="row"><a class="btn pri" href="#plan">خطتي</a><a class="btn gold" href="#challenge">تحدي الأسبوع</a></div></div>`:''}
+   ${upcoming.length?`<h3 class="mkhead">📅 قادم في الدفتر (${ar(upcoming.length)})</h3><div class="mistakelist">${upcoming.map(mistakeCard).join('')}</div>`:''}
+   ${mastered.length?`<h3 class="mkhead">✅ أتقنته (${ar(mastered.length)})</h3><div class="mistakelist">${mastered.map(mistakeCard).join('')}</div>`:''}
+  </div></section>`;
+  V.querySelectorAll('[data-mk-sub]').forEach(b=>b.onclick=()=>{MKF.subject=b.dataset.mkSub;paintMistakes(j)});
+  V.querySelectorAll('[data-mk-choice]').forEach(b=>b.onclick=()=>{MKF.sel[b.dataset.mkChoice]=+b.dataset.choice;paintMistakes(j)});
+  V.querySelectorAll('[data-mk-retry]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.mkRetry;if(MKF.busy[id])return;MKF.busy[id]=true;paintMistakes(j);
+    try{
+      const r=await api('mistakeRetry',{id,choice:MKF.sel[id]});
+      MKF.res[id]=r;
+      const m=j.mistakes.find(x=>x.id===id);
+      if(m){m.dueNow=false;m.mastered=r.mastered;m.stage=r.stage;m.due=r.nextDue||m.due;
+        if(r.correct)m.rightCount++;else{m.wrongCount++;m.reason='';m.chosen=MKF.sel[id]}}
+      if(r.summary){j.summary=r.summary;GROWTH=Object.assign(GROWTH||{},{t:Date.now(),summary:r.summary});save(growthKey(),GROWTH);paintMistakeBadge()}
+      getGrowth(true);
+    }catch(e){modal('<h3>تعذّرت المراجعة</h3><p class="err">'+esc(e.message)+'</p>',[['حسناً','pri']])}
+    MKF.busy[id]=false;paintMistakes(j);
+    const card=V.querySelector(`[data-mk-card="${CSS.escape(id)}"]`);if(card)card.scrollIntoView({block:'center'});
+  });
+  V.querySelectorAll('[data-mk-reason]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.mkReason,reason=b.dataset.reason;
+    try{
+      const r=await api('mistakeReason',{id,reason});
+      const m=j.mistakes.find(x=>x.id===id);if(m)m.reason=reason;
+      paintMistakes(j);
+      const msg=V.querySelector(`[data-mk-reason-msg="${CSS.escape(id)}"]`);
+      if(msg)msg.textContent='اتحفظ ✓'+(r.pointsAwarded?' +'+ar(r.pointsAwarded)+' نقطة':'');
+    }catch(e){modal('<h3>تعذّر حفظ السبب</h3><p class="err">'+esc(e.message)+'</p>',[['حسناً','pri']])}
+  });
+  bindZoom();
+}
+
+/* ---- صفحة تحدي الأسبوع ---- */
+let CH=null;
+const challengeShareText=()=>CH?`🏆 تحدي الأسبوع في منصة الأول للقدرات والتحصيلي\nأنا ${CH.me.displayName} وجمعت ${ar(CH.me.points)} نقطة هذا الأسبوع${CH.me.rank?' وترتيبي '+ar(CH.me.rank)+' من '+ar(CH.me.participants):''}.\nالنقاط على التحسن والاستمرارية وإعادة أخطائك، مو بس أعلى درجة. ادخل التحدي:\nhttps://loveislove1973-art.github.io/Alawal.qudrat/#challenge`:'';
+function drawShareCard(){
+  const cv=$('shareCanvas');if(!cv||!CH)return;
+  const ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const g=ctx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#16285f');g.addColorStop(1,'#1f3b8f');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(242,183,5,.16)';
+  for(let i=0;i<26;i++){ctx.beginPath();ctx.arc((i*173)%W,(i*211)%H,10+(i%4)*9,0,7);ctx.fill()}
+  ctx.strokeStyle='#f2b705';ctx.lineWidth=10;ctx.strokeRect(24,24,W-48,H-48);
+  ctx.direction='rtl';ctx.textAlign='center';ctx.fillStyle='#fff';
+  ctx.font='700 44px Tahoma, Arial';ctx.fillText('🏆 تحدي الأسبوع',W/2,130);
+  ctx.font='400 30px Tahoma, Arial';ctx.fillStyle='#ffe08a';
+  ctx.fillText('منصة الأول للقدرات والتحصيلي',W/2,185);
+  ctx.fillStyle='#fff';ctx.font='700 58px Tahoma, Arial';
+  ctx.fillText(CH.me.displayName,W/2,300);
+  ctx.fillStyle='#f2b705';ctx.font='700 120px Tahoma, Arial';
+  ctx.fillText(ar(CH.me.points),W/2,450);
+  ctx.fillStyle='#fff';ctx.font='400 34px Tahoma, Arial';
+  ctx.fillText('نقطة هذا الأسبوع'+(CH.me.rank?' · الترتيب '+ar(CH.me.rank)+' من '+ar(CH.me.participants):''),W/2,520);
+  ctx.font='400 27px Tahoma, Arial';ctx.fillStyle='#c8d5f5';
+  ctx.fillText('النقاط على التحسن والاستمرارية وإعادة أخطائك',W/2,585);
+  ctx.fillText('أسبوع '+dstr(new Date(CH.week.start+'T12:00:00').getTime())+' إلى '+dstr(new Date(CH.week.end+'T12:00:00').getTime()),W/2,635);
+}
+async function challengeView(){
+  const V=$('view');
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:1000px">${crumbs(['تحدي الأسبوع'])}
+   <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>🏆 تحدي الأسبوع</h2>
+   <p>نقاط على التحسن والاستمرارية وإعادة أخطائك وإكمال اختباراتك، مو بس أعلى درجة. الأسبوع من الأحد إلى السبت ويتجدد وحده.</p></div></div>
+   <p class="loading">جارٍ تحميل تحدي الأسبوع...</p></div></section>`;
+  let j;
+  try{j=await api('challenge')}
+  catch(e){
+    if(location.hash.slice(1)!=='challenge')return;
+    V.innerHTML=`<section class="band"><div class="wrap" style="max-width:1000px">${crumbs(['تحدي الأسبوع'])}
+     <div class="card"><h2>🏆 تحدي الأسبوع</h2><p class="err">${esc(e.message)}</p>
+     <p>لو ظهرت لك رسالة عن نسخة السكربت، فالتحدي يحتاج نشر إصدار الخادم الجديد من المشرف، وبعدها نقاطك تتجمع تلقائياً من اختباراتك ومراجعاتك.</p>
+     <div class="row"><button class="pri" id="chRe">إعادة المحاولة</button><a class="btn" href="#tests">الاختبارات</a><a class="btn" href="#mistakes">دفتر أخطائي</a></div></div></div></section>`;
+    $('chRe').onclick=challengeView;return;
+  }
+  if(location.hash.slice(1)!=='challenge')return;
+  CH=j;GROWTH=Object.assign(GROWTH||{},{t:Date.now(),challenge:j.me,week:j.week});save(growthKey(),GROWTH);
+  const me=j.me;
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:1000px">${crumbs(['تحدي الأسبوع'])}
+   <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>🏆 تحدي الأسبوع</h2>
+   <p>نقاط على التحسن والاستمرارية وإعادة أخطائك وإكمال اختباراتك، مو بس أعلى درجة.</p>
+   <span class="small">أسبوع ${dstr(new Date(j.week.start+'T12:00:00').getTime())} إلى ${dstr(new Date(j.week.end+'T12:00:00').getTime())} · يتجدد الأحد القادم · ${esc(j.privacy)}</span></div></div>
+   <div class="stats">
+     <div class="stat"><b>${ar(me.points)}</b><span>نقاطك هذا الأسبوع من ${ar(j.weekCap)}</span></div>
+     <div class="stat"><b>${me.rank?ar(me.rank):'—'}</b><span>ترتيبك من ${ar(me.participants)} طالب</span></div>
+     <div class="stat"><b>${ar(me.activeDays)}</b><span>أيام نشاط هذا الأسبوع</span></div>
+     <div class="stat"><b style="font-size:20px">${esc(me.displayName)}</b><span>اسمك الظاهر في اللوحة</span></div>
+   </div>
+   <div class="split">
+     <div class="card"><h3>نقاطك من وين جت؟</h3>
+       <div class="bars">${me.breakdown.map(b=>bar(esc(b.label),b.points,b.cap)).join('')}</div>
+       <p class="small">كل نوع له حد أسبوعي، وتكرار الاختبار نفسه نقاطه تتناقص، فالأسرع للصدارة هو التحسن والاستمرارية ومراجعة أخطائك.</p>
+       <div class="row"><a class="btn pri" href="#mistakes">راجع أخطاءك</a><a class="btn" href="#plan">خطتي</a><a class="btn" href="#tests">اختبار جديد</a></div>
+     </div>
+     <div class="card"><h3>كيف تكسب النقاط؟</h3>
+       <ul class="chrules">${j.rules.map(r=>`<li><b>${esc(r.label)}</b><small>${esc(r.detail)} · بحد أقصى ${ar(r.cap)} نقطة في الأسبوع</small></li>`).join('')}</ul>
+     </div>
+   </div>
+   <div class="card" style="margin-top:16px"><h3>🏅 لوحة ترتيب الأسبوع</h3>
+     ${j.leaderboard.length?`<div class="scroll"><table class="lbtable"><tr><th>الترتيب</th><th>الطالب</th><th>المسار</th><th>النقاط</th></tr>
+       ${j.leaderboard.map(e=>`<tr class="${e.isMe?'me':''}"><td>${e.rank<=3?['🥇','🥈','🥉'][e.rank-1]+' ':''}${ar(e.rank)}</td><td>${esc(e.displayName)}${e.isMe?' <span class="bdg ok">أنت</span>':''}</td><td>${esc(e.track)}</td><td><b>${ar(e.points)}</b></td></tr>`).join('')}</table></div>
+       ${me.rank&&me.rank>20?`<p class="small">ترتيبك ${ar(me.rank)} من ${ar(me.participants)}، واللوحة تعرض أول ٢٠. كمّل مراجعة أخطائك واختبارات خطتك وتقرب.</p>`:''}`
+     :'<p>لسه ما حد جمع نقاط هذا الأسبوع. أول اختبار تكمله أو خطأ تراجعه هيحطك في الصدارة.</p>'}
+     ${j.lastWeekTop.length?`<p class="small">أبطال الأسبوع اللي فات: ${j.lastWeekTop.map(e=>esc(e.displayName)+' ('+ar(e.points)+' نقطة)').join('، ')}</p>`:''}
+   </div>
+   <div class="split" style="margin-top:16px">
+     <div class="card"><h3>اسمك المستعار في اللوحة</h3>
+       <p class="small">اختياري. لو تركته فاضي تظهر باسمك الأول وحرف من الثاني. الاسم المستعار لا يظهر معه جوال ولا اسم كامل أبداً.</p>
+       <label>الاسم المستعار<input id="chNick" maxlength="20" value="${esc(me.nickname||'')}" placeholder="مثال: بطل الكمي"></label>
+       <p class="small err" id="chNickErr"></p>
+       <div class="row"><button class="pri" id="chNickSave">حفظ الاسم المستعار</button><span class="small" id="chNickMsg"></span></div>
+     </div>
+     <div class="card"><h3>شارك تقدمك</h3>
+       <canvas id="shareCanvas" width="900" height="700" class="sharecanvas" aria-label="بطاقة تقدمك في تحدي الأسبوع"></canvas>
+       <div class="row" style="margin-top:12px">
+         <button class="pri" id="chShareImg">مشاركة البطاقة</button>
+         <button id="chDownload">تنزيل البطاقة</button>
+         <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(challengeShareText())}">مشاركة واتساب نصاً</a>
+         <button id="chCopy">نسخ النص</button>
+       </div>
+       <p class="small" id="chShareMsg">البطاقة تتولد على جهازك وفيها اسمك الظاهر ونقاطك وترتيبك بس، والإرسال بيدك.</p>
+     </div>
+   </div>
+  </div></section>`;
+  drawShareCard();
+  $('chNickSave').onclick=async()=>{
+    const nickname=$('chNick').value.trim();
+    try{const r=await api('challengeNickname',{nickname});CH.me.nickname=r.nickname;CH.me.displayName=r.displayName;
+      $('chNickMsg').textContent='اتحفظ، تظهر الآن باسم «'+r.displayName+'»';$('chNickErr').textContent='';drawShareCard();getGrowth(true)}
+    catch(e){$('chNickErr').textContent=e.message}
+  };
+  $('chDownload').onclick=()=>{
+    const a=document.createElement('a');a.download='تحدي-الأسبوع-منصة-الأول.png';
+    a.href=$('shareCanvas').toDataURL('image/png');a.click();
+  };
+  $('chShareImg').onclick=async()=>{
+    const cv=$('shareCanvas');
+    try{
+      const blob=await new Promise(res=>cv.toBlob(res,'image/png'));
+      const file=new File([blob],'تحدي-الأسبوع-منصة-الأول.png',{type:'image/png'});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({title:'تحدي الأسبوع في منصة الأول',text:challengeShareText(),files:[file]});
+      }else if(navigator.share){await navigator.share({title:'تحدي الأسبوع في منصة الأول',text:challengeShareText()})}
+      else{$('chDownload').click();$('chShareMsg').textContent='نزّلت البطاقة على جهازك، شاركها من واتساب بنفسك.'}
+    }catch(e){/* ألغى الطالب المشاركة بنفسه */}
+  };
+  $('chCopy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(challengeShareText());$('chShareMsg').textContent='اتنسخ النص، الصقه لمن تريد.'}
+    catch(e){prompt('انسخ نص المشاركة:',challengeShareText())}
+  };
+}
+
 
 let PDFS=load('alawal-pdfs',null),pdfFilter={subject:'',access:'',q:''};
 async function getPdfs(force){
@@ -1629,7 +1923,7 @@ const gradeBank=(meta,answersOriginal,sec,timeout)=>api('gradeBankExam',{examId:
 function bankAttempt(g,meta,qs,ansDisp,optMap,sec,ts){
   const items=qs.map((q,i)=>({t:q.type,k:q.skill||q.type,c:0,ok:g.okFlags&&g.okFlags[i]?1:0,a:ansDisp[i]??null}));
   const review=g.review?g.review.map((r,i)=>r?{answer:optMap[i].indexOf(r.answer),explain:r.explain||''}:null):null;
-  return{tid:'bank:'+meta.examId,tr:meta.subject,title:meta.title,ts:ts||Date.now(),score:g.score,total:g.total,pct:g.pct,sec,items,review,qs,bank:true,examId:meta.examId,reviewLocked:!g.review}}
+  return{tid:'bank:'+meta.examId,tr:meta.subject,title:meta.title,ts:ts||Date.now(),score:g.score,total:g.total,pct:g.pct,sec,items,review,qs,bank:true,examId:meta.examId,reviewLocked:!g.review,mistakesAdded:g.mistakesAdded||0,pointsAwarded:g.pointsAwarded||0}}
 
 /* ---- تدريب بنك الأسئلة: سؤال بسؤال، والتصحيح في الخادم فلا حاجة لحارس النسخ ---- */
 let PR=null;
@@ -1660,12 +1954,12 @@ function paintPractice(){if(!PR)return;const T=TRK[PR.tr],V=$('view');
    <div class="card">${qText(q)}
     <div class="prch">${q.choices.map((c,i)=>{let cls='';if(res){if(i===res.answer)cls='ok';else if(i===PR.sel)cls='no'}else if(i===PR.sel)cls='on';
       return `<button data-pr="${i}" class="${cls}" ${res||PR.busy?'disabled':''}><span class="l">${LET[i]}</span><span>${md(c)}</span></button>`}).join('')}</div>
-    ${res?`<div class="prres ${res.correct?'ok':'no'}"><b>${res.correct?'إجابة صحيحة':'إجابة خاطئة، والصحيحة '+LET[res.answer]}</b>${res.explain?`<p>${md(res.explain)}</p>`:''}</div>`:''}
+    ${res?`<div class="prres ${res.correct?'ok':'no'}"><b>${res.correct?'إجابة صحيحة':'إجابة خاطئة، والصحيحة '+LET[res.answer]}</b>${res.explain?`<p>${md(res.explain)}</p>`:''}${res.correct?(res.pointsAwarded?`<p class="small">+${ar(res.pointsAwarded)} نقطة في <a href="#challenge">تحدي الأسبوع</a></p>`:''):`<p class="small">دخل هذا السؤال <a href="#mistakes">دفتر أخطائك</a> ويرجع لك بكرة للمراجعة.</p>`}</div>`:''}
     <div class="row" style="margin-top:14px">${res?`<button class="pri" id="prNext">${PR.cur<PR.qs.length-1?'السؤال التالي':'إنهاء التدريب'}</button>`:''}
     <span style="flex:1"></span><button id="prShuffle">خلط وإعادة البدء</button></div>
    </div></div></section>`;
   V.querySelectorAll('[data-pr]').forEach(b=>b.onclick=async()=>{if(PR.res||PR.busy)return;PR.busy=true;PR.sel=+b.dataset.pr;paintPractice();
-    try{const r=await api('checkBankAnswer',{qid:q.qid,choice:PR.sel});PR.res=r;PR.done++;if(r.correct)PR.ok++}
+    try{const r=await api('checkBankAnswer',{qid:q.qid,choice:PR.sel});PR.res=r;PR.done++;if(r.correct)PR.ok++;getGrowth(true)}
     catch(e){PR.sel=null;modal('<h3>تعذّر التحقق</h3><p class="err">'+esc(e.message)+'</p>',[['حسناً','pri']])}
     PR.busy=false;paintPractice()});
   const nx=$('prNext');if(nx)nx.onclick=()=>{PR.cur++;PR.sel=null;PR.res=null;paintPractice();scrollTo(0,0)};
@@ -2046,7 +2340,7 @@ function studentPassView(){
 }
 
 /* ================= التوجيه ================= */
-const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,pdfs:pdfsView,news:newsView,subscription:subscriptionView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
+const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,pdfs:pdfsView,news:newsView,mistakes:mistakesView,challenge:challengeView,subscription:subscriptionView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 /* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
 const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
@@ -2060,12 +2354,13 @@ function route(){paintHeader();let h=location.hash.slice(1)||'home';
   let arg=null;const gm=h.match(/^(g|t|l|bank)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h={g:'group',t:'track',l:'lessons',bank:'bank'}[gm[1]]}
   if(studentOK()&&!staffS()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg)))){h='tests';arg=null}
   if(!VIEWS[h])h='home';
-  document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);contentGuard(['lessons','live','pdfs','exam','bank','tests','track','group'].includes(h)&&!staffS());document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
+  document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);contentGuard(['lessons','live','pdfs','exam','bank','tests','track','group','mistakes'].includes(h)&&!staffS());document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
   $('nav').hidden=h==='exam'||h==='spass';$('xbar').hidden=h!=='exam';
-  document.querySelectorAll('#nav a').forEach(a=>{const r=a.dataset.r;a.hidden=!studentOK()&&['record','plan','logout'].includes(r)});
+  document.querySelectorAll('#nav a').forEach(a=>{const r=a.dataset.r;a.hidden=!studentOK()&&['record','plan','mistakes','challenge','logout'].includes(r)});
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'||h==='bank'?'tests':h)));
   const fab=$('fab');if(fab)fab.href=waContact(h==='track'?arg:null);
   clearInterval(tick);clearInterval(liveTick);VIEWS[h](arg);
+  const navOn=document.querySelector('#nav a.on');if(navOn&&$('nav').scrollWidth>$('nav').clientWidth)navOn.scrollIntoView({block:'nearest',inline:'center'});
   if(sec)requestAnimationFrame(()=>$(sec+'-s')?.scrollIntoView());else if(h!=='exam')scrollTo(0,0)}
 addEventListener('hashchange',route);
 const go=h=>{if(location.hash==='#'+h)route();else location.hash=h};
@@ -2225,9 +2520,9 @@ function home(){const s=stats(),nm=DB.student.name;
 </div></section>
 <section class="band alt"><div class="wrap">
  <h2>أدوات الطالب</h2>
- <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record'],['📄','مكتبة ملفات PDF','ملخصات شرح مجانية وبلس، مفتوحة الآن','pdfs'],['⭐','اشتراكي','مجاني الآن وباقات الأول بلس قريباً','subscription'],['📰','أخبار المنصة','آخر التحديثات والعروض ومواعيد البث','news']].filter(([, , ,h])=>h==='record'||h==='plan'||h==='pdfs'||h==='subscription'||h==='news'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
+ <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record'],['📄','مكتبة ملفات PDF','ملخصات شرح مجانية وبلس، مفتوحة الآن','pdfs'],['⭐','اشتراكي','مجاني الآن وباقات الأول بلس قريباً','subscription'],['📰','أخبار المنصة','آخر التحديثات والعروض ومواعيد البث','news'],['📓','دفتر أخطائي الذكي','أخطاؤك بمراجعة متباعدة حتى تتقنها','mistakes'],['🏆','تحدي الأسبوع','نقاط التحسن والاستمرارية ولوحة الترتيب','challenge']].filter(([, , ,h])=>h==='record'||h==='plan'||h==='pdfs'||h==='subscription'||h==='news'||h==='mistakes'||h==='challenge'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
 </div></section>`;
-  $('hResume')&&($('hResume').onclick=()=>go('exam'));fillNewsBanner();fillLiveBanner();bindPlan(home);
+  $('hResume')&&($('hResume').onclick=()=>go('exam'));fillNewsBanner();fillLiveBanner();bindPlan(home);fillGrowthCards();
 }
 const crumbs=(...p)=>`<nav class="crumbs"><a href="#home">الرئيسية</a>${p.map(([t,h])=>` <span aria-hidden="true">‹</span> ${h?`<a href="${h}">${t}</a>`:`<span>${t}</span>`}`).join('')}</nav>`;
 function groupView(g){const G=GROUPS[g];
@@ -2325,6 +2620,7 @@ function confirmEnd(){const t=curT(),u=t.questions.length-Object.keys(X.ans).len
   modal(`<h3>إنهاء الاختبار؟</h3><p>${u?`لديك ${ar(u)} ${u>10?'سؤالاً':'أسئلة'} بلا إجابة. `:''}بعد الإنهاء لن تتمكن من تعديل إجاباتك.</p>`,[['رجوع'],['إنهاء الاختبار','pri',()=>finish(false)]])}
 async function gradeOnServer(t,ans,sec,timeout){
   return api('gradeTest',{tid:t.id,answers:t.questions.map((_,i)=>ans[i]??null),
+    meta:t.questions.map(q=>({skill:q.skill||q.type||'',type:q.type||''})),
     student:{name:DB.student.name,phone:normPhone(DB.student.phone)||DB.student.phone,cls:DB.student.cls},
     track:TRK[trOf(t)].name,test:t.title,minutes:Math.round(sec/60),timeout:!!timeout,
     device:navigator.userAgent.slice(0,120)});
@@ -2334,7 +2630,7 @@ async function finish(timeout){clearInterval(tick);examGuard(false);const t=curT
   if(bankMeta){X=null;saveX();$('view').innerHTML='<p class="loading">جارٍ تصحيح اختبارك في الخادم...</p>';
     const answersOriginal=bankMeta.qids.map((_,i)=>ansDisp[i]==null?null:bankMeta.optMap[i][ansDisp[i]]);
     let g=null;try{g=await gradeBank(bankMeta,answersOriginal,sec,timeout)}catch(e){}
-    if(g&&g.ok){DB.attempts.push(bankAttempt(g,bankMeta,bankMeta.qs,ansDisp,bankMeta.optMap,sec));saveDB();lastResult=DB.attempts.length-1;
+    if(g&&g.ok){DB.attempts.push(bankAttempt(g,bankMeta,bankMeta.qs,ansDisp,bankMeta.optMap,sec));saveDB();lastResult=DB.attempts.length-1;getGrowth(true);
       if(timeout)modal('<h3>انتهى الوقت</h3><p>انتهى وقت الاختبار وصُحّحت إجاباتك في الخادم.</p>',[['عرض النتيجة','pri']]);
       return go('result')}
     const pend=load('alawal-pending-grade',[]);
@@ -2349,7 +2645,7 @@ async function finish(timeout){clearInterval(tick);examGuard(false);const t=curT
   try{g=await gradeOnServer(t,ans,sec,timeout)}catch(e){gradeErr=e.message||''}
   if(g&&g.ok){
     const items=t.questions.map((q,i)=>({t:q.type,k:q.skill||q.type,c:q.compare?1:0,ok:g.okFlags[i]?1:0,a:ans[i]??null}));
-    const at={tid:t.id,tr:trOf(t),title:t.title,ts:Date.now(),score:g.score,total:g.total,pct:g.pct,sec,items,review:g.review};
+    const at={tid:t.id,tr:trOf(t),title:t.title,ts:Date.now(),score:g.score,total:g.total,pct:g.pct,sec,items,review:g.review,mistakesAdded:g.mistakesAdded||0,pointsAwarded:g.pointsAwarded||0};getGrowth(true);
     DB.attempts.push(at);saveDB();lastResult=DB.attempts.length-1;
     if(timeout)modal('<h3>انتهى الوقت</h3><p>انتهى وقت الاختبار وصُحّحت إجاباتك في الخادم.</p>',[['عرض النتيجة','pri']]);
     return go('result');
@@ -2371,7 +2667,7 @@ async function retryPendingGrades(){
     const t=TESTS.find(x=>x.id===p.tid);if(!t)continue;
     try{await loadTest(t);const g=await gradeOnServer(t,p.ans,p.sec,p.timeout);
       if(g&&g.ok){const items=t.questions.map((q,i)=>({t:q.type,k:q.skill||q.type,c:q.compare?1:0,ok:g.okFlags[i]?1:0,a:p.ans[i]??null}));
-        DB.attempts.push({tid:t.id,tr:trOf(t),title:t.title,ts:p.ts,score:g.score,total:g.total,pct:g.pct,sec:p.sec,items,review:g.review});saveDB();continue}
+        DB.attempts.push({tid:t.id,tr:trOf(t),title:t.title,ts:p.ts,score:g.score,total:g.total,pct:g.pct,sec:p.sec,items,review:g.review,mistakesAdded:g.mistakesAdded||0,pointsAwarded:g.pointsAwarded||0});saveDB();continue}
     }catch(e){}
     rest.push(p);
   }
@@ -2393,6 +2689,10 @@ function resultView(){const idx=lastResult??DB.attempts.length-1,a=DB.attempts[i
    <div style="flex:1;min-width:220px"><p class="small" style="margin:0">${esc(t?fullName(t):(TRK[atTr(a)]?TRK[atTr(a)].short+' · ':'')+a.title)}${DB.student.name?' · '+esc(DB.student.name):''}</p><h2 style="font-size:clamp(28px,4vw,40px)">${msg}</h2>
    <p>${`أجبت إجابة صحيحة عن ${ar(a.score)} من ${ar(a.total)} سؤالاً، في ${fmt(a.sec)} دقيقة.`}</p>
    <div class="row"><a class="btn wa" href="${waLink(atTr(a))}" target="_blank" rel="noopener">إرسال التقرير للمدرب واتساب</a>${normPhone(DB.student.parentPhone)?`<a class="btn wa" href="${parentWaLink()}" target="_blank" rel="noopener">إرسال الملخص لولي الأمر</a>`:''}${normPhone(DB.student.phone)?`<a class="btn wa" href="${studentWaLink()}" target="_blank" rel="noopener">إرسال الملخص لجوالك</a>`:''}<a class="btn" href="#record">سجلي وتحليلي</a><a class="btn gold" href="#plan">خطتي القادمة</a>${ti>=0?`<button id="rAgain">إعادة الاختبار</button>`:''}${nx>=0?`<button class="pri" id="rNext">${testName(nx)}</button>`:''}</div><p class="sendnote">يمكنك إرسال نتيجتك إلى مدرب ${TRK[atTr(a)].subj}${CFG[AUTH[atTr(a)]]?` (${CFG[AUTH[atTr(a)]]})`:''} ليراجعها معك. اضغط «إرسال التقرير عبر واتساب»، فيُفتح واتساب برسالة جاهزة إلى مدرب المادة، ثم اضغط إرسال.</p></div></div>
+   ${(a.mistakesAdded||a.pointsAwarded)?`<div class="growthresult">
+     ${a.mistakesAdded?`<span>📓 في <b>دفتر أخطائك</b> الآن ${ar(a.mistakesAdded)} ${a.mistakesAdded===1?'سؤال':'أسئلة'} من هذا الاختبار، وترجع لك بكرة للمراجعة. <a href="#mistakes">صنّف سبب كل خطأ</a></span>`:''}
+     ${a.pointsAwarded?`<span>🏆 +<b>${ar(a.pointsAwarded)}</b> نقطة في <a href="#challenge">تحدي الأسبوع</a></span>`:''}
+   </div>`:''}
    <div class="split" style="margin-top:22px"><div><h3>${uw?'النتيجة حسب الوحدة':'النتيجة حسب المجال'}</h3><div class="bars">${types.map(([k,[c,n]])=>bar(k,c,n)).join('')}</div></div>
    <div><h3>${uw?'وحدات تحتاج مراجعة في هذا الاختبار':'مهارات تحتاج مراجعة في هذا الاختبار'}</h3>${skills.length?`<div class="weak">${skills.slice(0,5).map(s=>`<div class="w ${s.p>=50?'m':''}"><b>${esc(s.k)}</b>أجبت صحيحاً عن ${ar(s.c)} من ${ar(s.n)}<div class="tip">${md(tipOf(s.k))}</div></div>`).join('')}</div>`:'<p>أجبت عن جميع الأسئلة إجابة صحيحة.</p>'}</div></div>
   </div>
@@ -2505,5 +2805,5 @@ let lastWide=innerWidth>=1200;addEventListener('resize',()=>{const w=innerWidth>
 TEAM=load('alawal-team',null);
 restoreBankX();applyQFont();
 flushSheet();retryPendingGrades();refreshStudentSession();
-route();paintTeam();refreshTeam();getNews();
+route();paintTeam();refreshTeam();getNews();getGrowth();
 }
