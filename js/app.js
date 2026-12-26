@@ -2571,7 +2571,7 @@ async function startTest(i){const t=TESTS[i];if(!t)return;
 const curT=()=>{let t=TESTS.find(t=>t.id===X.tid);if(!t&&X.bank){restoreBankX();t=TESTS.find(t=>t.id===X.tid)}return t};
 const left=()=>(X.endAt-Date.now())/1000;
 const status=i=>X.flag[i]?'f':X.ans[i]!=null?'a':'u';
-function clock(){const l=left(),f=fmt(l);$('xTime').textContent=f;$('xClock').classList.toggle('low',l<300);const p=$('pTime');if(p){p.textContent=f;$('pT').classList.toggle('low',l<300)}}
+function clock(){const l=left(),f=fmt(l),x=$('xTime'),xc=$('xClock');if(x)x.textContent=f;if(xc)xc.classList.toggle('low',l<300);const p=$('pTime'),pt=$('pT');if(p)p.textContent=f;if(pt)pt.classList.toggle('low',l<300)}
 function startTick(){clearInterval(tick);tick=setInterval(()=>{if(!X)return clearInterval(tick);if(left()<=0)return finish(true);clock()},1000)}
 function examView(){const t=curT();if(!t){X=null;saveX();return go('home')}
   examGuard(true);
@@ -2607,7 +2607,7 @@ function reviewView(t){const N=t.questions.length,all=[...Array(N).keys()];
   const cnt={all:N,a:all.filter(i=>X.ans[i]!=null).length,u:all.filter(i=>X.ans[i]==null).length,f:all.filter(i=>X.flag[i]).length};
   const ids=all.filter(i=>X.filter==='all'||(X.filter==='a'&&X.ans[i]!=null)||(X.filter==='u'&&X.ans[i]==null)||(X.filter==='f'&&X.flag[i]));
   $('view').innerHTML=`<section class="band"><div class="wrap" style="max-width:900px">
-   <div class="row" style="justify-content:space-between"><h2>شاشة المراجعة</h2><span class="clock" style="background:var(--navy);color:#fff;display:flex"><small>الوقت المتبقي</small><b id="pTime">${fmt(left())}</b></span></div>
+   <div class="row" style="justify-content:space-between"><h2>شاشة المراجعة</h2><span class="clock" id="pT" style="background:var(--navy);color:#fff;display:flex"><small>الوقت المتبقي</small><b id="pTime">${fmt(left())}</b></span></div>
    <p class="small">اضغط على أي سؤال للانتقال إليه. بعد إنهاء الاختبار لا يمكن تعديل الإجابات.</p>
    <div class="tabs">${[['all','الكل'],['a','تمت الإجابة'],['u','لم تتم الإجابة'],['f','المميزة']].map(([k,l])=>`<button data-f="${k}" class="${X.filter===k?'on':''}">${l} (${ar(cnt[k])})</button>`).join('')}</div>
    <div class="scroll"><table class="rv"><tr><th>السؤال</th><th>المجال</th><th>الحالة</th></tr>${ids.map(i=>`<tr class="go" data-i="${i}" tabindex="0"><td>${'السؤال '+ar(i+1)}</td><td>${esc(t.questions[X.qOrder?X.qOrder[i]:i].type)}</td><td><span class="st ${X.ans[i]!=null?'a':'u'}">${X.ans[i]!=null?'تمت الإجابة':'لم تتم الإجابة'}</span> ${X.flag[i]?'<span class="st f">مميز</span>':''}</td></tr>`).join('')||'<tr><td colspan="3">لا توجد أسئلة في هذا التصنيف.</td></tr>'}</table></div>
@@ -2615,7 +2615,7 @@ function reviewView(t){const N=t.questions.length,all=[...Array(N).keys()];
   </div></section>`;
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{X.filter=b.dataset.f;saveX();examView()});
   document.querySelectorAll('tr.go').forEach(r=>{const g=()=>{X.cur=+r.dataset.i;X.screen='exam';saveX();examView();scrollTo(0,0)};r.onclick=g;r.onkeydown=e=>e.key==='Enter'&&g()});
-  $('bBack').onclick=()=>{X.screen='exam';saveX();examView()};$('bEnd').onclick=confirmEnd}
+  $('bBack').onclick=()=>{X.screen='exam';saveX();examView();scrollTo(0,0)};$('bEnd').onclick=confirmEnd}
 function confirmEnd(){const t=curT(),u=t.questions.length-Object.keys(X.ans).length;
   modal(`<h3>إنهاء الاختبار؟</h3><p>${u?`لديك ${ar(u)} ${u>10?'سؤالاً':'أسئلة'} بلا إجابة. `:''}بعد الإنهاء لن تتمكن من تعديل إجاباتك.</p>`,[['رجوع'],['إنهاء الاختبار','pri',()=>finish(false)]])}
 async function gradeOnServer(t,ans,sec,timeout){
