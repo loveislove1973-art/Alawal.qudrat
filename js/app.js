@@ -453,13 +453,20 @@ function maybeNewsPopup(list){
    <h3>${esc(a.title)}</h3><p>${esc(a.body).replace(/\n/g,'<br>')}</p>${newsCountdown(a)}</div>`,
    [['لاحقاً'],['قرأته','',()=>markNewsRead(a.id)],...(a.link?[[a.cta||'اعرف التفاصيل','pri',()=>{markNewsRead(a.id);if(a.link.startsWith('#'))go(a.link.slice(1));else open(a.link,'_blank','noopener')}]]:[['كل الأخبار','pri',()=>{markNewsRead(a.id);go('news')}]])]);
 }
+const newsCreateButton=()=>isAdmin()?'<button type="button" class="gold" id="newsCreate">➕ إنشاء / نشر خبر جديد</button>':'';
+function bindNewsCreateButton(){
+  const b=$('newsCreate');if(!b)return;
+  b.onclick=()=>{SF.tab='news';SF.newsEdit=null;go('staff')};
+}
 async function newsView(){
   const V=$('view');
   V.innerHTML=`<section class="band"><div class="wrap">${crumbs(['أخبار المنصة'])}
    <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>📰 أخبار منصة الأول</h2>
    <p>آخر التحديثات والاختبارات والشروحات والعروض ومواعيد البث المباشر، في مكان واحد.</p>
-   <span class="small">التنبيهات تظهر داخل المنصة عند دخولك، وليست إشعارات Push خارجية.</span></div></div>
+   <span class="small">التنبيهات تظهر داخل المنصة عند دخولك، وليست إشعارات Push خارجية.</span></div>
+   ${newsCreateButton()}</div>
    <p class="loading">جارٍ تحميل الأخبار...</p></div></section>`;
+  bindNewsCreateButton();
   const list=await getNews(true);
   if(location.hash.slice(1)!=='news')return;
   const paint=()=>{
@@ -468,9 +475,10 @@ async function newsView(){
      <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>📰 أخبار منصة الأول</h2>
      <p>آخر التحديثات والاختبارات والشروحات والعروض ومواعيد البث المباشر، في مكان واحد.</p>
      <span class="small">${unread?ar(unread)+' خبر غير مقروء':'أنت مطّلع على كل الأخبار'} · التنبيه داخل المنصة فقط</span></div>
-     ${unread?'<button class="gold" id="newsReadAll">تعليم الكل كمقروء</button>':''}</div>
+     <div class="row">${newsCreateButton()}${unread?'<button class="gold" id="newsReadAll">تعليم الكل كمقروء</button>':''}</div></div>
      ${NEWS.length?`<div class="newsgrid">${NEWS.map(a=>newsCard(a,false)).join('')}</div>`:'<div class="card"><h3>لا أخبار منشورة بعد</h3><p>أول ما ينشر المشرف خبراً أو تحديثاً أو موعد بث هيظهر هنا وفي بانر الرئيسية.</p></div>'}
     </div></section>`;
+    bindNewsCreateButton();
     bindNewsCards(V,paint);
     const all=$('newsReadAll');if(all)all.onclick=async()=>{await markNewsRead(null);paint()};
   };
