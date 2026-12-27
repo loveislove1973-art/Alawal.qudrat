@@ -771,3 +771,10 @@ body.inexam .channels{display:none}
 @media(max-width:640px){.pdfpageviewer{height:68vh;padding:8px}.pdfzoom{margin-inline-start:0}.pdfpagebar button{padding-inline:10px}}
 #pdfF .form label{display:grid;gap:6px;align-content:start}
 #pdfF input[type=file]{padding:9px;background:var(--pane)}
+
+/* بنوك الكمي بالموضوعات v19 */
+.qexplain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px;margin:18px 0}
+.qexplain .card{margin:0}.qexplain h3{margin-top:0}
+.qstart{margin:18px 0}.qstart h3{margin-top:0}
+.qhubcard{border-top:4px solid var(--goldB)}
+@media(max-width:640px){.qstart .row .btn,.qstart .row button{flex:1;justify-content:center}}
