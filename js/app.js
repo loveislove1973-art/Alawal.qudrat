@@ -398,11 +398,23 @@ function paintNewsBadge(){
   const n=NEWS?NEWS.filter(a=>!a.read).length:0;
   b.hidden=!n;b.textContent=n?ar(n):'';b.setAttribute('aria-label',n?ar(n)+' أخبار غير مقروءة':'');
 }
+
+/* شريط أخبار متحرك أعلى الصفحات من نفس أخبار المنصة، وترحيب ثابت عند غيابها */
+const TICKER_DEFAULT=['أهلًا بكم في منصة الأول للقدرات والتحصيلي','اختبارات محاكية وتدريب بالموضوعات ودفتر أخطائي','تابعوا أخبار المنصة لآخر التحديثات ومواعيد البث المباشر'];
+function paintNewsTicker(list){
+  const bar=$('newsTicker');if(!bar)return;
+  const items=(list&&list.length?list.slice(0,8).map(a=>a.title+(a.body?' — '+String(a.body).replace(/\s+/g,' ').slice(0,120):'')):TICKER_DEFAULT);
+  const seq=items.map(x=>`<a class="ticker-item" href="#news"><span aria-hidden="true">📣</span> ${esc(x)}</a>`).join('<span class="ticker-sep" aria-hidden="true">✦</span>');
+  bar.innerHTML='<span class="ticker-label">📰 أخبار المنصة</span><div class="ticker-viewport"><div class="ticker-track">'
+    +'<div class="ticker-seq">'+seq+'</div><div class="ticker-seq" aria-hidden="true">'+seq+'</div></div></div>';
+  const track=bar.querySelector('.ticker-track');
+  if(track)track.style.animationDuration=Math.max(18,items.join(' ').length/4)+'s';
+}
 async function getNews(force){
   if(!force&&NEWS)return NEWS;
   try{const j=await api('announcements');NEWS=(j.announcements||[]).map(a=>({...a,read:!!a.read||!!newsLocalRead()[a.id]}))}
   catch(e){NEWS=NEWS||[]}
-  paintNewsBadge();return NEWS;
+  paintNewsBadge();paintNewsTicker(NEWS);return NEWS;
 }
 async function markNewsRead(id){
   newsMarkLocal(id);if(NEWS)NEWS.forEach(a=>{if(!id||a.id===id)a.read=true});paintNewsBadge();
@@ -530,12 +542,12 @@ async function newsTab(){
       type:$('anType').value,audience:$('anAud').value,priority:+$('anPri').value||0,
       image:$('anImage').value.trim(),link:$('anLink').value.trim(),cta:$('anCta').value.trim(),
       publishAt:$('anPub').value,expiresAt:$('anExp').value,pinned:$('anPin').checked,active:$('anActive').checked};
-    try{await api('announcementSave',{announcement});SF.news=null;SF.newsEdit=null;NEWS=null;await newsTab()}
+    try{await api('announcementSave',{announcement});SF.news=null;SF.newsEdit=null;NEWS=null;getNews(true);await newsTab()}
     catch(x){$('anErr').textContent=x.message}};
   const cancel=$('anCancel');if(cancel)cancel.onclick=()=>{SF.newsEdit=null;newsTab()};
   B.querySelectorAll('[data-an-edit]').forEach(b=>b.onclick=()=>{SF.newsEdit=SF.news.find(a=>a.id===b.dataset.anEdit);newsTab();scrollTo(0,0)});
   B.querySelectorAll('[data-an-del]').forEach(b=>b.onclick=async()=>{if(!confirm('حذف هذا الخبر نهائياً؟'))return;
-    try{await api('announcementDelete',{id:b.dataset.anDel});SF.news=null;NEWS=null;await newsTab()}catch(x){alert(x.message)}});
+    try{await api('announcementDelete',{id:b.dataset.anDel});SF.news=null;NEWS=null;getNews(true);await newsTab()}catch(x){alert(x.message)}});
   B.querySelectorAll('[data-an-copy]').forEach(b=>b.onclick=async()=>{
     const a=SF.news.find(x=>x.id===b.dataset.anCopy);
     try{await navigator.clipboard.writeText(waText(a));b.textContent='اتنسخ ✓'}catch(x){prompt('انسخ نص واتساب:',waText(a))}});
@@ -2721,7 +2733,7 @@ function route(){paintHeader();let h=location.hash.slice(1)||'home';
   const pm=h.match(/^pdfs-([a-o])$/);if(pm){const t=qTopic(pm[1]);if(t){pdfFilter={subject:'qudrat',access:'',q:t.name}}h='pdfs'}
   if(studentOK()&&!staffS()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg))||((h==='qtopics'||h==='qtrain')&&!inMyTrack('qudrat')))){h='tests';arg=null}
   if(!VIEWS[h])h='home';
-  document.body.classList.toggle('inexam',h==='exam');if(h!=='exam')examGuard(false);contentGuard(['lessons','live','pdfs','exam','bank','tests','track','group','mistakes','qtopics','qtrain'].includes(h)&&!staffS());document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
+  document.body.classList.toggle('inexam',h==='exam');document.body.classList.toggle('intrain',h==='bank'||h==='qtrain');if(h!=='exam')examGuard(false);contentGuard(['lessons','live','pdfs','exam','bank','tests','track','group','mistakes','qtopics','qtrain'].includes(h)&&!staffS());document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
   $('nav').hidden=h==='exam'||h==='spass';$('xbar').hidden=h!=='exam';
   document.querySelectorAll('#nav a').forEach(a=>{const r=a.dataset.r;a.hidden=!studentOK()&&['record','plan','mistakes','challenge','logout'].includes(r)});
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'||h==='bank'||h==='qtopics'||h==='qtrain'?'tests':h)));
@@ -3172,5 +3184,5 @@ let lastWide=innerWidth>=1200;addEventListener('resize',()=>{const w=innerWidth>
 TEAM=load('alawal-team',null);
 restoreBankX();applyQFont();
 flushSheet();retryPendingGrades();refreshStudentSession();
-route();paintTeam();refreshTeam();getNews();getGrowth();
+paintNewsTicker(null);route();paintTeam();refreshTeam();getNews();getGrowth();
 }

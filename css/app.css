@@ -786,3 +786,20 @@ body.inexam .channels{display:none}
 .qstart{margin:18px 0}.qstart h3{margin-top:0}
 .qhubcard{border-top:4px solid var(--goldB)}
 @media(max-width:640px){.qstart .row .btn,.qstart .row button{flex:1;justify-content:center}}
+
+/* ---- شريط أخبار المنصة المتحرك ---- */
+.news-ticker{display:flex;align-items:stretch;background:linear-gradient(90deg,#101f4d,var(--navy2));color:#fff8ec;overflow:hidden;border-bottom:3px solid var(--goldB);font-weight:700}
+.ticker-label{flex:0 0 auto;display:flex;align-items:center;gap:6px;background:var(--goldB);color:#16285f;padding:6px 14px;font-weight:800;white-space:nowrap;z-index:1}
+.ticker-viewport{flex:1;min-width:0;overflow:hidden;display:flex;align-items:center}
+.ticker-track{flex:0 0 auto;display:flex;width:max-content;animation:tickerScroll 30s linear infinite}
+.news-ticker:hover .ticker-track,.news-ticker:focus-within .ticker-track,.news-ticker:active .ticker-track{animation-play-state:paused}
+.ticker-seq{flex:0 0 auto;display:flex;align-items:center;white-space:nowrap;padding-inline-end:8px}
+.ticker-item{color:#fff8ec;text-decoration:none;padding:6px 10px;white-space:nowrap}
+.ticker-item:hover{text-decoration:underline}
+.ticker-sep{color:var(--goldB);padding:0 2px}
+@keyframes tickerScroll{from{transform:translateX(0)}to{transform:translateX(50%)}}
+body.inexam .news-ticker,body.intrain .news-ticker{display:none}
+body:has(.pdfpageviewer) .news-ticker,body:has(.pdfviewer) .news-ticker{display:none}
+@media(max-width:640px){.ticker-label{padding:6px 10px;font-size:.9rem}.ticker-item{font-size:.92rem}}
+@media(prefers-reduced-motion:reduce){.ticker-track{animation:none}.ticker-viewport{overflow-x:auto}}
+@media print{.news-ticker{display:none!important}}
