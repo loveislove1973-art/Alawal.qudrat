@@ -152,7 +152,7 @@ function fig(f){if(!f)return'';
   if(f.img)return `<div class="fig${f.q?' qimg':''}"><img src="${esc(f.img)}" alt="${esc(f.alt||'شكل السؤال')}" data-zoom="1"></div>`;
   const g=window.FIGS&&FIGS[f];return g?`<div class="fig">${g()}</div>`:''}
 const choicesOf=q=>q.compare?COMPARE:q.choices;
-const qText=q=>`${q.passage?`<div class="passage">${q.passage.title?`<b>${esc(q.passage.title)}</b>`:''}${md(q.passage.text)}</div>`:''}<p class="stem">${md(q.text)}</p>${q.compare?`<div class="cmp"><div><b>القيمة الأولى</b>${md(q.compare[0])}</div><div><b>القيمة الثانية</b>${md(q.compare[1])}</div></div>`:''}${fig(q.figure)}`;
+const qText=q=>`${q.passage?`<div class="passage">${q.passage.title?`<b>${esc(q.passage.title)}</b>`:''}${md(q.passage.text)}</div>`:''}${q.passageFig?fig(q.passageFig):''}<p class="stem">${md(q.text)}</p>${q.compare?`<div class="cmp"><div><b>القيمة الأولى</b>${md(q.compare[0])}</div><div><b>القيمة الثانية</b>${md(q.compare[1])}</div></div>`:''}${fig(q.figure)}`;
 
 /* ================= التحليل ================= */
 function stats(tr){const at=tr?DB.attempts.filter(a=>atTr(a)===tr):DB.attempts.filter(a=>inMyTrack(atTr(a)));if(!at.length)return null;
@@ -221,10 +221,12 @@ function studyTasks(){const tasks=[],weak=weakAcross(),at=myAttempts();
       if(nx)tasks.push({id:'diag:'+nx.t.id,kind:'تشخيص',title:'اختبار تشخيصي: '+TRK[tr].name+' · '+nx.t.title,desc:'ابدأ به لتعرف مستواك ونقاط ضعفك، وستُبنى خطتك على نتيجته.',href:'#t-'+tr,cta:'ابدأ من المادة'})}
     tasks.push({id:'goal:set',kind:'هدف',title:'اختر هدفك الأسبوعي',desc:'هدف صغير ثابت كل أسبوع أفضل من حماس يوم واحد.',href:'#plan',cta:'اختر الهدف بالأسفل'});
     return tasks}
-  weak.slice(0,3).forEach((w,i)=>tasks.push({id:'weak:'+w.tr+':'+w.k,kind:'نقطة ضعف',
+  weak.slice(0,3).forEach((w,i)=>{const qt=w.tr==='qudrat'?qTopicByName(w.k):null,vt=w.tr==='qverbal'?vTopicByName(w.k):null;
+    tasks.push({id:'weak:'+w.tr+':'+w.k,kind:'نقطة ضعف',
     title:ar(i+1)+'. ركّز على: '+w.k+' ('+TRK[w.tr].subj+')',
     desc:'إتقانك الحالي '+ar(w.p)+'٪ ('+ar(w.c)+' من '+ar(w.n)+'). '+tipOf(w.k),
-    href:(w.tr==='qudrat'&&qTopicByName(w.k))?'#qtrain-'+qTopicByName(w.k).code:'#bank-'+w.tr,cta:(w.tr==='qudrat'&&qTopicByName(w.k))?'تدرّب على الموضوع':'تدرّب عليها',alt:(w.tr==='qudrat'&&qTopicByName(w.k))?[qLessonHref(qTopicByName(w.k)),'درس الموضوع PDF']:['#l-'+w.tr,'شاهد الشرح']}));
+    href:qt?'#qtrain-'+qt.code:vt?'#vtrain-'+vt.code:'#bank-'+w.tr,cta:(qt||vt)?'تدرّب على الموضوع':'تدرّب عليها',
+    alt:qt?[qLessonHref(qt),'درس الموضوع PDF']:vt?[vLessonHref(vt),'درس الموضوع PDF']:['#l-'+w.tr,'شاهد الشرح']})});
   for(const tr of mySubjects()){if(tasks.length>=6)break;const nx=nextTestOf(tr);
     if(nx)tasks.push({id:'next:'+nx.t.id,kind:'اختبار جديد',title:'أكمل: '+TRK[tr].name+' · '+nx.t.title,
       desc:'اختبار لم تؤدِّه بعد في هذه المادة.',href:'#t-'+tr,cta:'اذهب للاختبار'})}
@@ -629,6 +631,8 @@ async function mistakesView(){
   await Promise.all(tids.map(async id=>{const t=TESTS.find(x=>x.id===id);if(t){try{await loadTest(t)}catch(e){}}}));
   const qbids=[...new Set(j.mistakes.filter(m=>m.quantBankId).map(m=>m.quantBankId))];
   await Promise.all(qbids.map(async id=>{try{await loadQuantBank(id)}catch(e){}}));
+  const vbids=[...new Set(j.mistakes.filter(m=>m.verbalBankId).map(m=>m.verbalBankId))];
+  await Promise.all(vbids.map(async id=>{try{await loadVerbalBank(id)}catch(e){}}));
   if(location.hash.slice(1)!=='mistakes')return;
   paintMistakes(j);
 }
@@ -636,6 +640,10 @@ function mistakeQuestion(m){
   if(m.quantBankId&&window.QBANKS&&window.QBANKS[m.quantBankId]){
     const q=window.QBANKS[m.quantBankId].questions[m.quantIndex];
     if(q)return quantQ(q,m.quantBankId);
+  }
+  if(m.verbalBankId&&window.VBANKS&&window.VBANKS[m.verbalBankId]){
+    const q=window.VBANKS[m.verbalBankId].questions[m.verbalIndex];
+    if(q)return verbalQ(q,m.verbalBankId);
   }
   if(m.question)return Object.assign(bankQ(m.question),{skill:m.skill});
   if(m.testId){
@@ -670,6 +678,7 @@ function mistakeCard(m){
      ${res.explain?`<p>${md(res.explain)}</p>`:''}
      <p class="small">${res.mastered?'خرج من قائمة المراجعة إلى المتقن.':res.correct?'المراجعة القادمة '+dstr(new Date(res.nextDue+'T12:00:00').getTime())+'.':'يرجع لك بكرة من جديد حتى يثبت.'}${res.pointsAwarded?' · +'+ar(res.pointsAwarded)+' نقطة في تحدي الأسبوع':''}</p></div>`:''}
    ${m.subject==='qudrat'&&qTopicByName(m.skill)?`<div class="row" style="margin-top:14px"><a class="btn pri" href="#qtrain-${qTopicByName(m.skill).code}">أسئلة مشابهة من ${esc(m.skill)}</a><a class="btn" href="${qLessonHref(qTopicByName(m.skill))}">درس الموضوع PDF</a></div>`:''}
+   ${m.subject==='qverbal'&&vTopicByName(m.skill)?`<div class="row" style="margin-top:14px"><a class="btn pri" href="#vtrain-${vTopicByName(m.skill).code}">أسئلة مشابهة من ${esc(m.skill)}</a><a class="btn" href="${vLessonHref(vTopicByName(m.skill))}">درس الموضوع PDF</a></div>`:''}
    ${m.mastered?'':reasonChips(m)}
   </article>`;
 }
@@ -2174,7 +2183,10 @@ function startBankExam(examId){const e=(PUBEX&&PUBEX.list||[]).find(x=>String(x.
   if(X)return modal(`<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت هذا الاختبار فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>`,[['رجوع'],['ابدأ الاختبار الجديد','pri',begin]]);
   modal(`<h3>${esc(e?e.title:'اختبار بنك الأسئلة')}</h3><p>${e?`${ar(e.count)} سؤالاً في ${ar(e.minutes)} دقيقة. `:''}اختبار من بنك الأسئلة، وترتيب الخيارات ثابت أ ب ج د. يمكنك التنقل بين الأسئلة وتمييز ما تريد مراجعته، وينتهي الاختبار تلقائياً عند انتهاء الوقت.${e&&e.attempts?` المحاولات المسموحة: ${ar(e.attempts)}.` :''}${e&&!e.review?' مراجعة الإجابات معطّلة في هذا الاختبار.':''}</p>`,[['رجوع'],['ابدأ الآن','pri',begin]])}
 
-const gradeBank=(meta,answersOriginal,sec,timeout)=>meta.quant
+const gradeBank=(meta,answersOriginal,sec,timeout)=>meta.verbal
+  ?api('gradeVerbalBankExam',{attemptId:meta.attemptId,bankId:meta.bankId||'',topic:meta.topic||'',qids:meta.qids,answers:answersOriginal,
+    minutes:Math.round(sec/60),timeout:!!timeout,device:navigator.userAgent.slice(0,120)})
+  :meta.quant
   ?api('gradeQuantBankExam',{attemptId:meta.attemptId,bankId:meta.bankId||'',topic:meta.topic||'',qids:meta.qids,answers:answersOriginal,
     minutes:Math.round(sec/60),timeout:!!timeout,device:navigator.userAgent.slice(0,120)})
   :api('gradeBankExam',{examId:meta.examId,attemptId:meta.attemptId,qids:meta.qids,answers:answersOriginal,
@@ -2200,11 +2212,11 @@ async function bankPracticeView(tr){const V=$('view'),T=TRK[tr];
   if(!qs.length){V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs([T.name,'#t-'+tr],['تدريب بنك الأسئلة'])}<div class="card"><h2>تدريب بنك الأسئلة، ${T.subj}</h2><p>لا توجد أسئلة تدريبية متاحة في هذه المادة بعد.</p></div></div></section>`;return}
   PR={tr,all:qs,qs:perm(qs.length,Math.random).map(i=>qs[i]),cur:0,ok:0,done:0,sel:null,res:null,busy:false};
   paintPractice()}
-function paintPractice(){if(!PR)return;const T=TRK[PR.tr],V=$('view'),pTitle=PR.quant?PR.title:'تدريب بنك الأسئلة',pCrumb=PR.quant?[['الكمي','#t-qudrat'],['تدريب الكمي بالموضوعات','#qtopics']]:[[T.name,'#t-'+PR.tr],['تدريب بنك الأسئلة']];
+function paintPractice(){if(!PR)return;const T=TRK[PR.tr],V=$('view'),pTitle=(PR.quant||PR.verbal)?PR.title:'تدريب بنك الأسئلة',pCrumb=PR.quant?[['الكمي','#t-qudrat'],['تدريب الكمي بالموضوعات','#qtopics']]:PR.verbal?[['اللفظي','#t-qverbal'],['تدريب اللفظي بالموضوعات','#vtopics']]:[[T.name,'#t-'+PR.tr],['تدريب بنك الأسئلة']];
   if(PR.cur>=PR.qs.length){V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs(...pCrumb)}
     <div class="card" style="text-align:center"><h2>انتهى التدريب</h2><p>أجبت إجابة صحيحة عن ${ar(PR.ok)} من ${ar(PR.done)} سؤالاً (${ar(PR.done?Math.round(PR.ok/PR.done*100):0)}٪).</p>
-    <div class="row" style="justify-content:center"><button class="pri" id="prAgain">${PR.quant?'أسئلة جديدة من الاختيار نفسه':'تدريب جديد بخلط الأسئلة'}</button>${PR.quant?'<a class="btn gold" href="#qtopics">موضوع آخر</a>':''}<a class="btn" href="#t-${PR.tr}">اختبارات ${T.subj}</a></div></div></div></section>`;
-    $('prAgain').onclick=()=>{if(PR.quant)return startQuantPractice(PR.bankId,PR.topic,PR.count);PR.qs=perm(PR.all.length,Math.random).map(i=>PR.all[i]);PR.cur=0;PR.ok=0;PR.done=0;PR.sel=null;PR.res=null;paintPractice()};return}
+    <div class="row" style="justify-content:center"><button class="pri" id="prAgain">${(PR.quant||PR.verbal)?'أسئلة جديدة من الاختيار نفسه':'تدريب جديد بخلط الأسئلة'}</button>${PR.quant?'<a class="btn gold" href="#qtopics">موضوع آخر</a>':PR.verbal?'<a class="btn gold" href="#vtopics">موضوع آخر</a>':''}<a class="btn" href="#t-${PR.tr}">اختبارات ${T.subj}</a></div></div></div></section>`;
+    $('prAgain').onclick=()=>{if(PR.quant)return startQuantPractice(PR.bankId,PR.topic,PR.count);if(PR.verbal)return startVerbalPractice(PR.bankId,PR.topic,PR.count);PR.qs=perm(PR.all.length,Math.random).map(i=>PR.all[i]);PR.cur=0;PR.ok=0;PR.done=0;PR.sel=null;PR.res=null;paintPractice()};return}
   const q=PR.qs[PR.cur],res=PR.res;
   V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs(...pCrumb)}
    <div class="row" style="justify-content:space-between"><h2 class="prtitle"><img src="img/mascot.svg" alt="فطين" width="40" height="40">${esc(pTitle)}</h2><span class="tag">صحيح ${ar(PR.ok)} من ${ar(PR.done)}</span></div>
@@ -2218,11 +2230,11 @@ function paintPractice(){if(!PR)return;const T=TRK[PR.tr],V=$('view'),pTitle=PR.
     <span style="flex:1"></span><button id="prShuffle">خلط وإعادة البدء</button></div>
    </div></div></section>`;
   V.querySelectorAll('[data-pr]').forEach(b=>b.onclick=async()=>{if(PR.res||PR.busy)return;PR.busy=true;PR.sel=+b.dataset.pr;paintPractice();
-    try{const r=await api(PR.quant?'checkQuantAnswer':'checkBankAnswer',{qid:q.qid,choice:PR.sel});PR.res=r;PR.done++;if(r.correct)PR.ok++;getGrowth(true)}
+    try{const r=await api(PR.verbal?'checkVerbalAnswer':PR.quant?'checkQuantAnswer':'checkBankAnswer',{qid:q.qid,choice:PR.sel});PR.res=r;PR.done++;if(r.correct)PR.ok++;getGrowth(true)}
     catch(e){PR.sel=null;modal('<h3>تعذّر التحقق</h3><p class="err">'+esc(e.message)+'</p>',[['حسناً','pri']])}
     PR.busy=false;paintPractice()});
   const nx=$('prNext');if(nx)nx.onclick=()=>{PR.cur++;PR.sel=null;PR.res=null;paintPractice();scrollTo(0,0)};
-  $('prShuffle').onclick=()=>{if(PR.quant)return startQuantPractice(PR.bankId,PR.topic,PR.count);PR.qs=perm(PR.all.length,Math.random).map(i=>PR.all[i]);PR.cur=0;PR.ok=0;PR.done=0;PR.sel=null;PR.res=null;paintPractice()};
+  $('prShuffle').onclick=()=>{if(PR.quant)return startQuantPractice(PR.bankId,PR.topic,PR.count);if(PR.verbal)return startVerbalPractice(PR.bankId,PR.topic,PR.count);PR.qs=perm(PR.all.length,Math.random).map(i=>PR.all[i]);PR.cur=0;PR.ok=0;PR.done=0;PR.sel=null;PR.res=null;paintPractice()};
   bindZoom()}
 
 /* ================= بنوك الكمي بالموضوعات v19 =================
@@ -2341,6 +2353,135 @@ function startQuantExam(bankId,topic,count){
   };
   if(X)return modal('<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت اختبار البنك فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>',[['رجوع'],['ابدأ اختبار البنك','pri',begin]]);
   modal(`<h3>${esc(title)}</h3><p>${ar(count||20)} سؤالاً في ${ar(count||20)} دقيقة من بنوك كتاب الكمي، وترتيب الخيارات ثابت أ ب ج د كما في الكتاب. لا تصحيح أثناء الحل؛ النتيجة ومراجعة الإجابات بعد التسليم، وأخطاؤك تدخل دفترك بموضوعها.</p>`,[['رجوع'],['ابدأ الآن','pri',begin]]);
+}
+
+/* ================= بنوك اللفظي بالموضوعات v20 =================
+   أسئلة كتاب «الأول في القدرات: بنوك أسئلة اللفظي» بصورها الأصلية كما هي
+   في الكتاب، خمسة بنوك هي موضوعات اللفظي الخمسة، وأسئلة استيعاب المقروء
+   يظهر نصها بصورته فوق السؤال وأسئلة النص الواحد متتابعة دائماً.
+   الصور وحدها في ملفات الموقع؛ مفاتيح الإجابة في خادم Apps Script فقط،
+   والتصحيح فوري من الخادم في التدريب وبعد التسليم في اختبار البنك. */
+const VB=()=>window.VBANK_INDEX||{banks:[],topics:[],total:0};
+const vTopic=code=>VB().topics.find(t=>t.code===code)||null;
+const vTopicByName=name=>VB().topics.find(t=>t.name===name)||null;
+const vBank=id=>VB().banks.find(b=>b.id===id)||null;
+const VLESSON={a:'اللفظي – الباب ١: التناظر اللفظي',b:'اللفظي – الباب ٢: إكمال الجمل',
+  c:'اللفظي – الباب ٣: الخطأ السياقي',d:'اللفظي – الباب ٤: المفردة الشاذة',
+  e:'اللفظي – الباب ٥: استيعاب المقروء'};
+async function loadVerbalBank(id){
+  if(window.VBANKS&&window.VBANKS[id])return window.VBANKS[id];
+  const b=vBank(id);if(!b)throw new Error('بنك اللفظي غير معروف');
+  for(const f of (b.files||[b.file]))await loadScript(f+'?v=20261228-200');
+  if(!window.VBANKS||!window.VBANKS[id])throw new Error('تعذّر تحميل بنك اللفظي');
+  return window.VBANKS[id];
+}
+const verbalQ=(q,bankId)=>{const t=vTopic(q.topic),b=vBank(bankId);
+  const bank=window.VBANKS&&window.VBANKS[bankId];
+  const p=q.passage&&bank?(bank.passages||[]).find(x=>x.id===q.passage):null;
+  return{type:'قدرات لفظي',skill:t?t.name:'تدريب لفظي',qskill:q.skill||'',topic:q.topic,bankId:bankId,qid:q.id,n:q.n,
+    group:p?'vpass:'+p.id:'',
+    passage:p?{title:'نص «'+p.title+'» — الأسئلة '+ar(p.qFirst)+' إلى '+ar(p.qLast)+' على هذا النص',text:''}:null,
+    passageFig:p?{img:p.img,alt:'نص استيعاب المقروء: '+p.title,q:1}:null,
+    text:'',figure:{img:q.img,alt:'سؤال '+(b?b.title:'بنك اللفظي')+' رقم '+q.n,q:1},
+    choices:['الخيار (أ)','الخيار (ب)','الخيار (ج)','الخيار (د)']}};
+async function verbalQuestions(meta){
+  const ids=[...new Set(meta.map(q=>q.bankId))];
+  const banks={};await Promise.all(ids.map(async id=>{banks[id]=await loadVerbalBank(id)}));
+  return meta.map(m=>{const q=banks[m.bankId].questions[m.n-1];
+    if(!q||q.id!==m.id)throw new Error('تعذّر تجهيز سؤال من بنك اللفظي، حدّث الصفحة وحاول مرة أخرى');
+    return verbalQ(q,m.bankId)});
+}
+/* البحث في مكتبة PDF باسم الموضوع نفسه، فتظهر أجزاء دروس اللفظي المرفوعة
+   بعناوين «اللفظي – الباب …: <اسم الموضوع>» مهما كان تقسيم الأجزاء */
+const vLessonHref=t=>t?'#pdfs-v'+t.code:'#pdfs';
+let VT={bank:'',topic:'',count:10};
+function verbalHubCard(){
+  const total=VB().total||1028;
+  return `<a class="tcard qverbal practicecard qhubcard" href="#vtopics"><span class="trb">القدرات (لفظي) · بنوك الكتاب</span><h3>تدريب اللفظي بالموضوعات</h3><span class="meta">${ar(total)} سؤالاً من كتاب بنوك أسئلة اللفظي في خمسة بنوك مستقلة، مصنفة بموضوعات اللفظي الخمسة، بتصحيح فوري وربط بخطتك ودفتر أخطائك</span><div class="row accessrow">${accessBadge(ACCESS_FREE)}</div><span class="btn gold">اختر الموضوع وتدرّب</span></a>`;
+}
+function verbalTopicsView(presetTopic){
+  if(presetTopic&&vTopic(presetTopic))VT.topic=presetTopic;
+  const V=$('view'),banks=VB().banks,topics=VB().topics;
+  const poolCount=()=>{let n=0;banks.forEach(b=>{if(VT.bank&&b.id!==VT.bank)return;
+    n+=VT.topic?(b.topics[VT.topic]||0):b.n});return n};
+  const paint=()=>{
+    const pool=poolCount(),count=Math.min(VT.count,Math.max(1,pool));
+    const selBank=vBank(VT.bank),selTopic=vTopic(VT.topic);
+    V.innerHTML=`<section class="band"><div class="wrap">
+     ${crumbs(['قسم القدرات','#g-qudrat'],['اللفظي','#t-qverbal'],['تدريب اللفظي بالموضوعات'])}
+     <div class="newshero"><img src="img/mascot.svg" alt="فطين"><div><h2>🎯 تدريب اللفظي بالموضوعات</h2>
+     <p>${ar(VB().total)} سؤالاً من كتاب «الأول في القدرات: بنوك أسئلة اللفظي» بصورها وتنسيقها الأصلي، في خمسة بنوك مستقلة هي موضوعات اللفظي الخمسة، وفيها ${ar(50)} نص استيعاب مقروء تظهر صورته فوق أسئلته المتتابعة. اختر بنكاً أو موضوعاً وعدد الأسئلة، وابدأ تدريباً بتصحيح فوري أو اختبار بنك بوقت.</p></div></div>
+     <div class="qexplain">
+       <div class="card"><h3>اختبار محاكي</h3><p class="small">اختبار كامل بوقت يحاكي اختبار القدرات، لقياس مستواك العام في القسم اللفظي. أسئلته من كتاب الاختبارات المحاكية، وأخطاؤه تدخل دفترك بموضوعها.</p><a class="btn" href="#t-qverbal">الاختبارات المحاكية</a></div>
+       <div class="card"><h3>تدريب موضوع</h3><p class="small">أسئلة من بنوك الكتاب في موضوع واحد تختاره، مع تصحيح فوري بعد كل سؤال. مناسب لعلاج نقطة ضعف من خطتك أو دفتر أخطائك.</p></div>
+       <div class="card"><h3>اختبار بنك</h3><p class="small">اختبار مستقل بوقت من بنك واحد أو موضوع واحد، دون تصحيح أثناء الحل، ونتيجته ومراجعته بعد التسليم. أسئلته من بنوك الكتاب، لا من الاختبارات المحاكية.</p></div>
+     </div>
+     <div class="card qstart">
+       <h3>ابدأ من هنا</h3>
+       <div class="form">
+         <label>البنك<select id="vtBank"><option value="">كل البنوك الخمسة</option>${banks.map(b=>`<option value="${b.id}" ${VT.bank===b.id?'selected':''}>${esc(b.title)} (${ar(b.n)} سؤالاً)</option>`).join('')}</select></label>
+         <label>الموضوع<select id="vtTopic"><option value="">كل الموضوعات</option>${topics.map(t=>`<option value="${t.code}" ${VT.topic===t.code?'selected':''}>${esc(t.name)} (${ar(t.n)} سؤالاً)</option>`).join('')}</select></label>
+         <label>عدد الأسئلة<select id="vtCount">${[5,10,15,20,30,40,55].map(n=>`<option value="${n}" ${VT.count===n?'selected':''}>${ar(n)} سؤالاً</option>`).join('')}</select></label>
+       </div>
+       <p class="small">${pool?`المتاح في اختيارك ${ar(pool)} سؤالاً${selBank?' من «'+esc(selBank.title)+'»':''}${selTopic?' في موضوع «'+esc(selTopic.name)+'»':''}. ستبدأ بـ${ar(count)} سؤالاً مخلوطة، والخيارات ثابتة أ ب ج د كما في الكتاب، وأسئلة نص استيعاب المقروء الواحد متتابعة ونصها فوقها.`:'لا توجد أسئلة بهذا الجمع بين البنك والموضوع، غيّر أحدهما.'}</p>
+       ${selTopic?`<p class="small">درس الموضوع: <b>${esc(VLESSON[selTopic.code])}</b> في مكتبة PDF، يظهر بعد رفع أجزاء كتاب دروس اللفظي. <a href="${vLessonHref(selTopic)}">افتح مكتبة PDF على هذا الدرس</a></p>`:''}
+       <div class="row"><button type="button" class="pri" id="vtPractice" ${pool?'':'disabled'}>ابدأ تدريباً بتصحيح فوري</button>
+       <button type="button" class="gold" id="vtExam" ${pool?'':'disabled'}>ابدأ اختبار بنك (${ar(count)} سؤالاً في ${ar(count)} دقيقة)</button></div>
+     </div>
+     <h3 class="bankh">البنوك الخمسة المستقلة</h3>
+     <div class="grid">${banks.map(b=>`<div class="tcard qverbal"><span class="trb">بنك مستقل من كتاب بنوك أسئلة اللفظي</span><h3>${esc(b.title)}</h3><span class="meta">${esc(b.desc||'')} · ${ar(b.n)} سؤالاً${b.passages?' · '+ar(b.passages)+' نصاً':''}</span><div class="row accessrow">${accessBadge(ACCESS_FREE)}</div><div class="row"><button type="button" class="pri" data-vbank-practice="${b.id}">تدرّب من البنك</button><button type="button" data-vbank-exam="${b.id}">اختبار من البنك</button></div></div>`).join('')}</div>
+     <h3 class="bankh">الموضوعات الخمسة</h3>
+     <div class="grid">${topics.map(t=>`<div class="tcard qverbal"><span class="trb">القدرات، القسم اللفظي</span><h3>${esc(t.name)}</h3><span class="meta">${ar(t.n)} سؤالاً في بنوك الكتاب · الدرس: ${esc(VLESSON[t.code])}</span><div class="row"><button type="button" class="pri" data-vtopic-practice="${t.code}">تدرّب ${ar(Math.min(10,t.n))} أسئلة</button><button type="button" data-vtopic-exam="${t.code}">اختبار موضوع</button><a class="btn" href="${vLessonHref(t)}">الدرس PDF</a></div></div>`).join('')}</div>
+     <p class="small">أخطاء التدريب واختبار البنك تدخل «دفتر أخطائي» بموضوعها، ومن كل خطأ تقدر تفتح أسئلة مشابهة من الموضوع نفسه ودرس الموضوع PDF. و«خطتي» تفتح تدريب أضعف موضوعاتك اللفظية مباشرة.</p>
+    </div></section>`;
+    $('vtBank').onchange=e=>{VT.bank=e.target.value;paint()};
+    $('vtTopic').onchange=e=>{VT.topic=e.target.value;paint()};
+    $('vtCount').onchange=e=>{VT.count=+e.target.value;paint()};
+    $('vtPractice').onclick=()=>startVerbalPractice(VT.bank,VT.topic,count);
+    $('vtExam').onclick=()=>startVerbalExam(VT.bank,VT.topic,count);
+    V.querySelectorAll('[data-vbank-practice]').forEach(b=>b.onclick=()=>startVerbalPractice(b.dataset.vbankPractice,'',10));
+    V.querySelectorAll('[data-vbank-exam]').forEach(b=>b.onclick=()=>startVerbalExam(b.dataset.vbankExam,'',20));
+    V.querySelectorAll('[data-vtopic-practice]').forEach(b=>b.onclick=()=>startVerbalPractice('',b.dataset.vtopicPractice,10));
+    V.querySelectorAll('[data-vtopic-exam]').forEach(b=>b.onclick=()=>startVerbalExam('',b.dataset.vtopicExam,20));
+  };
+  paint();
+}
+async function startVerbalPractice(bankId,topic,count){
+  if(!studentOK())return askStudent(()=>startVerbalPractice(bankId,topic,count));
+  const V=$('view');
+  V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs(['اللفظي','#t-qverbal'],['تدريب اللفظي بالموضوعات','#vtopics'])}<p class="loading">جارٍ تجهيز أسئلة التدريب من بنوك الكتاب...</p></div></section>`;
+  let j;try{j=await api('verbalPractice',{bankId:bankId||'',topic:topic||'',count:count||10})}
+  catch(e){V.innerHTML=`<section class="band"><div class="wrap" style="max-width:860px">${crumbs(['اللفظي','#t-qverbal'],['تدريب اللفظي بالموضوعات','#vtopics'])}<div class="card"><p class="err">تعذّر بدء التدريب. ${esc(e.message)}</p><p class="small">لو ظهرت رسالة عن عملية غير معروفة، فالتدريب يحتاج نشر سكربت الخادم v20 من المشرف أولاً.</p><a class="btn pri" href="#vtopics">رجوع لاختيار الموضوع</a></div></div></section>`;return}
+  let qs;try{qs=await verbalQuestions(j.questions||[])}catch(e){modal('<h3>تعذّر تجهيز التدريب</h3><p class="err">'+esc(e.message)+'</p>',[['حسناً','pri']]);return}
+  if(!qs.length){modal('<h3>لا توجد أسئلة</h3><p>لا توجد أسئلة متاحة بهذا الاختيار حالياً.</p>',[['حسناً','pri']]);return}
+  const t=vTopic(topic),b=vBank(bankId);
+  PR={tr:'qverbal',verbal:true,bankId:bankId||'',topic:topic||'',count:qs.length,
+    title:'تدريب اللفظي بالموضوعات'+(t?' · '+t.name:b?' · '+b.title:''),
+    all:qs,qs:qs,cur:0,ok:0,done:0,sel:null,res:null,busy:false};
+  paintPractice();
+}
+function startVerbalExam(bankId,topic,count){
+  if(!studentOK())return askStudent(()=>startVerbalExam(bankId,topic,count));
+  const t=vTopic(topic),b=vBank(bankId);
+  const title='اختبار بنك اللفظي'+(t?' · '+t.name:b?' · '+b.title:'');
+  const begin=async()=>{
+    const attemptId=uid();
+    modal('<h3>جارٍ تجهيز اختبار البنك...</h3><p>تُسحب أسئلتك من بنوك كتاب اللفظي الآن.</p>',[]);
+    let j;try{j=await api('verbalExamStart',{bankId:bankId||'',topic:topic||'',count:count||20,attemptId:attemptId})}
+    catch(e){return modal('<h3>تعذّر بدء اختبار البنك</h3><p class="err">'+esc(e.message)+'</p><p class="small">لو ظهرت رسالة عن عملية غير معروفة، فاختبار البنك يحتاج نشر سكربت الخادم v20 من المشرف أولاً.</p>',[['رجوع','pri']])}
+    let qs;try{qs=await verbalQuestions(j.questions||[])}catch(e){return modal('<h3>تعذّر تجهيز الأسئلة</h3><p class="err">'+esc(e.message)+'</p>',[['رجوع','pri']])}
+    $('modal').innerHTML='';
+    const ex=j.exam||{},minutes=+ex.minutes||qs.length,examId=ex.id||('vbank-'+(bankId||topic||'all'));
+    registerBankTest({id:'bank:'+examId,title:ex.title||title,track:'qverbal',minutes:minutes,n:qs.length,bank:'بنوك أسئلة كتاب الأول في القدرات، القسم اللفظي',questions:qs});
+    toSheet('بدء اختبار',{track:TRK.qverbal.name,test:ex.title||title});
+    X={tid:'bank:'+examId,cur:0,ans:{},flag:{},endAt:Date.now()+minutes*60000,screen:'exam',filter:'all',
+      bank:{verbal:true,examId:examId,attemptId:attemptId,bankId:bankId||'',topic:topic||'',
+        qids:qs.map(q=>q.qid),optMap:qs.map(q=>q.choices.map((_,i)=>i)),review:true,qs:qs,
+        subject:'qverbal',title:ex.title||title,minutes:minutes},fixedOpts:1};
+    saveX();go('exam');
+  };
+  if(X)return modal('<h3>لديك اختبار لم يكتمل</h3><p>إذا بدأت اختبار البنك فسيُلغى الاختبار الجاري دون حفظ نتيجته.</p>',[['رجوع'],['ابدأ اختبار البنك','pri',begin]]);
+  modal(`<h3>${esc(title)}</h3><p>${ar(count||20)} سؤالاً في ${ar(count||20)} دقيقة من بنوك كتاب اللفظي، وترتيب الخيارات ثابت أ ب ج د كما في الكتاب، وأسئلة نص استيعاب المقروء الواحد متتابعة ونصها فوقها. لا تصحيح أثناء الحل؛ النتيجة ومراجعة الإجابات بعد التسليم، وأخطاؤك تدخل دفترك بموضوعها.</p>`,[['رجوع'],['ابدأ الآن','pri',begin]]);
 }
 
 /* ---- بنك الأسئلة في لوحة المدرب: يرى أسئلة زملائه في مادته ولا يعدّل إلا أسئلته ---- */
@@ -2717,12 +2858,12 @@ function studentPassView(){
 }
 
 /* ================= التوجيه ================= */
-const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,pdfs:pdfsView,news:newsView,mistakes:mistakesView,challenge:challengeView,subscription:subscriptionView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView,qtopics:()=>quantTopicsView(),qtrain:code=>startQuantPractice('',code,10)};
+const VIEWS={staff:staffView,live:liveView,lessons:lessonsView,login:loginView,logout:logoutView,spass:studentPassView,home,tests,record,tools,plan:planView,pdfs:pdfsView,news:newsView,mistakes:mistakesView,challenge:challengeView,subscription:subscriptionView,exam:examView,result:resultView,group:groupView,track:trackView,bank:bankPracticeView,qtopics:()=>quantTopicsView(),qtrain:code=>startQuantPractice('',code,10),vtopics:()=>verbalTopicsView(),vtrain:code=>startVerbalPractice('',code,10)};
 const TOOLSEC=['bio-review','formulas','algebra','squares','convert','compare-tips','scratch'];
 /* أدوات كل مسار: مراجعة الأحياء للتحصيلي، والقوانين والجبر والمقارنة للقدرات، والمسودة للكل */
 const toolAllowed=h=>h==='scratch'||(h==='bio-review'?myGroups().includes('tahsili'):myGroups().includes('qudrat'));
 function route(){paintHeader();let h=location.hash.slice(1)||'home';
-  const publicPreview=['tests','live','lessons','pdfs','news','subscription','tools','qtopics'].includes(h)||/^(g|t|l)-\w+$/.test(h)||/^qtrain-[a-o]$/.test(h)||/^pdfs-[a-o]$/.test(h);
+  const publicPreview=['tests','live','lessons','pdfs','news','subscription','tools','qtopics','vtopics'].includes(h)||/^(g|t|l)-\w+$/.test(h)||/^qtrain-[a-o]$/.test(h)||/^pdfs-[a-o]$/.test(h)||/^vtrain-[a-e]$/.test(h)||/^pdfs-v[a-e]$/.test(h);
   if(h==='staff'||publicPreview){}else if(!studentOK()&&h!=='login'){if(location.hash!=='#login'){history.replaceState(null,'','#login')}h='login'}
   else if(studentOK()&&DB.account.mustChange&&h!=='spass'&&h!=='logout'){if(location.hash!=='#spass'){history.replaceState(null,'','#spass')}h='spass'}
   else if(studentOK()&&h==='login')h='home';
@@ -2731,12 +2872,14 @@ function route(){paintHeader();let h=location.hash.slice(1)||'home';
   let arg=null;const gm=h.match(/^(g|t|l|bank)-(\w+)$/);if(gm&&(gm[1]==='g'?GROUPS[gm[2]]:TRK[gm[2]])){arg=gm[2];h={g:'group',t:'track',l:'lessons',bank:'bank'}[gm[1]]}
   const qm=h.match(/^qtrain-([a-o])$/);if(qm){arg=qm[1];h='qtrain'}
   const pm=h.match(/^pdfs-([a-o])$/);if(pm){const t=qTopic(pm[1]);if(t){pdfFilter={subject:'qudrat',access:'',q:t.name}}h='pdfs'}
-  if(studentOK()&&!staffS()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg))||((h==='qtopics'||h==='qtrain')&&!inMyTrack('qudrat')))){h='tests';arg=null}
+  const vm=h.match(/^vtrain-([a-e])$/);if(vm){arg=vm[1];h='vtrain'}
+  const vpm=h.match(/^pdfs-v([a-e])$/);if(vpm){const t=vTopic(vpm[1]);if(t){pdfFilter={subject:'qverbal',access:'',q:t.name}}h='pdfs'}
+  if(studentOK()&&!staffS()&&((h==='group'&&!myGroups().includes(arg))||((h==='track'||h==='bank'||h==='lessons')&&arg&&!inMyTrack(arg))||((h==='qtopics'||h==='qtrain')&&!inMyTrack('qudrat'))||((h==='vtopics'||h==='vtrain')&&!inMyTrack('qverbal')))){h='tests';arg=null}
   if(!VIEWS[h])h='home';
-  document.body.classList.toggle('inexam',h==='exam');document.body.classList.toggle('intrain',h==='bank'||h==='qtrain');if(h!=='exam')examGuard(false);contentGuard(['lessons','live','pdfs','exam','bank','tests','track','group','mistakes','qtopics','qtrain'].includes(h)&&!staffS());document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
+  document.body.classList.toggle('inexam',h==='exam');document.body.classList.toggle('intrain',h==='bank'||h==='qtrain'||h==='vtrain');if(h!=='exam')examGuard(false);contentGuard(['lessons','live','pdfs','exam','bank','tests','track','group','mistakes','qtopics','qtrain','vtopics','vtrain'].includes(h)&&!staffS());document.body.classList.toggle('inlogin',h==='login'||h==='staff');document.body.classList.toggle('instaff',h==='staff');
   $('nav').hidden=h==='exam'||h==='spass';$('xbar').hidden=h!=='exam';
   document.querySelectorAll('#nav a').forEach(a=>{const r=a.dataset.r;a.hidden=!studentOK()&&['record','plan','mistakes','challenge','logout'].includes(r)});
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'||h==='bank'||h==='qtopics'||h==='qtrain'?'tests':h)));
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===(h==='group'||h==='track'||h==='bank'||h==='qtopics'||h==='qtrain'||h==='vtopics'||h==='vtrain'?'tests':h)));
   const fab=$('fab');if(fab)fab.href=waContact(h==='track'?arg:null);
   clearInterval(tick);clearInterval(liveTick);VIEWS[h](arg);
   const navOn=document.querySelector('#nav a.on');if(navOn&&$('nav').scrollWidth>$('nav').clientWidth)navOn.scrollIntoView({block:'nearest',inline:'center'});
@@ -2899,7 +3042,7 @@ function home(){const s=stats(),nm=DB.student.name;
 </div></section>
 <section class="band alt"><div class="wrap">
  <h2>أدوات الطالب</h2>
- <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record'],['📄','مكتبة ملفات PDF','ملخصات شرح مجانية وبلس، مفتوحة الآن','pdfs'],['⭐','اشتراكي','مجاني الآن وباقات الأول بلس قريباً','subscription'],['📰','أخبار المنصة','آخر التحديثات والعروض ومواعيد البث','news'],['🎯','تدريب الكمي بالموضوعات','١٠٥٦ سؤالاً من بنوك الكتاب مصنفة بالموضوعات','qtopics'],['📓','دفتر أخطائي الذكي','أخطاؤك بمراجعة متباعدة حتى تتقنها','mistakes'],['🏆','تحدي الأسبوع','نقاط التحسن والاستمرارية ولوحة الترتيب','challenge']].filter(([, , ,h])=>h==='record'||h==='plan'||h==='qtopics'||h==='pdfs'||h==='subscription'||h==='news'||h==='mistakes'||h==='challenge'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
+ <div class="tools">${[['ح','مراجعة ليلة الاختبار، الأحياء','أهم الحقائق والمقارنات في وحدات الأحياء','bio-review'],['ق','القوانين الهندسية','المساحات والمحيطات والزوايا والدائرة والمجسمات','formulas'],['ج','قوانين جبرية وإحصائية','الأسس والمتطابقات والنسبة والمتوسط','algebra'],['²','المربعات والمكعبات','جدول سريع من ١ إلى ٢٠ والجذور الشائعة','squares'],['٪','تحويل الكسور','كسر عادي، عشري، ونسبة مئوية','convert'],['؟','استراتيجية المقارنة','كيف تحسم أسئلة القيمتين','compare-tips'],['✎','المسودة','ارسم واحسب بإصبعك أو بالفأرة','scratch'],['خ','خطة مذاكرتي','هدف أسبوعي ومهام من نقاط ضعفك وتذكير يومي','plan'],['س','سجلي وتحليلي','نتائجك ونقاط ضعفك والتقرير','record'],['📄','مكتبة ملفات PDF','ملخصات شرح مجانية وبلس، مفتوحة الآن','pdfs'],['⭐','اشتراكي','مجاني الآن وباقات الأول بلس قريباً','subscription'],['📰','أخبار المنصة','آخر التحديثات والعروض ومواعيد البث','news'],['🎯','تدريب الكمي بالموضوعات','١٠٥٦ سؤالاً من بنوك الكتاب مصنفة بالموضوعات','qtopics'],['✍️','تدريب اللفظي بالموضوعات','١٠٢٨ سؤالاً من بنوك كتاب اللفظي مصنفة بالموضوعات','vtopics'],['📓','دفتر أخطائي الذكي','أخطاؤك بمراجعة متباعدة حتى تتقنها','mistakes'],['🏆','تحدي الأسبوع','نقاط التحسن والاستمرارية ولوحة الترتيب','challenge']].filter(([, , ,h])=>h==='record'||h==='plan'||h==='qtopics'||h==='vtopics'||h==='pdfs'||h==='subscription'||h==='news'||h==='mistakes'||h==='challenge'||toolAllowed(h)).map(([i,t,d,h])=>`<a class="tool" href="#${h}"><i>${i}</i><div><b>${t}</b><span>${d}</span></div></a>`).join('')}</div>
 </div></section>`;
   $('hResume')&&($('hResume').onclick=()=>go('exam'));fillNewsBanner();fillLiveBanner();bindPlan(home);fillGrowthCards();
 }
@@ -2911,7 +3054,7 @@ function groupView(g){const G=GROUPS[g];
 </div></section>`}
 function trackView(tr){const G=GROUPS[grpOf(tr)];
   $('view').innerHTML=`${trackSection(tr,false,crumbs(['قسم '+G.name,'#g-'+grpOf(tr)],[TRK[tr].subj]))}
- <section class="band alt"><div class="wrap"><div data-bank-cards="${tr}"></div>${tr==='qudrat'?`<h3 class="bankh">بنوك الكمي بالموضوعات</h3><p class="small">الاختبارات بالأعلى محاكية بوقت من كتاب الاختبارات المحاكية. أما هنا فأسئلة كتاب بنوك الأسئلة: تدريب موضوع بتصحيح فوري، أو اختبار بنك مستقل بوقت.</p><div class="grid">${quantHubCard()}</div>`:''}<h3 class="bankh">تدريب بنك الأسئلة</h3><div class="grid">${practiceCard(tr)}</div>${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}<p class="row"><a class="btn" href="#l-${tr}">شروحات ${TRK[tr].subj} بالفيديو</a><a class="btn gold" href="#pdfs">ملفات PDF</a></p>${contactBox(tr)}</div></section>`;
+ <section class="band alt"><div class="wrap"><div data-bank-cards="${tr}"></div>${tr==='qudrat'?`<h3 class="bankh">بنوك الكمي بالموضوعات</h3><p class="small">الاختبارات بالأعلى محاكية بوقت من كتاب الاختبارات المحاكية. أما هنا فأسئلة كتاب بنوك الأسئلة: تدريب موضوع بتصحيح فوري، أو اختبار بنك مستقل بوقت.</p><div class="grid">${quantHubCard()}</div>`:tr==='qverbal'?`<h3 class="bankh">بنوك اللفظي بالموضوعات</h3><p class="small">الاختبارات بالأعلى محاكية بوقت من كتاب الاختبارات المحاكية. أما هنا فأسئلة كتاب بنوك أسئلة اللفظي: تدريب موضوع بتصحيح فوري، أو اختبار بنك مستقل بوقت، وأسئلة استيعاب المقروء بنصها فوقها.</p><div class="grid">${verbalHubCard()}</div>`:''}<h3 class="bankh">تدريب بنك الأسئلة</h3><div class="grid">${practiceCard(tr)}</div>${tr==='qudrat'?'<p class="small">أسئلة المقارنة خياراتها ثابتة: (أ) القيمة الأولى أكبر، (ب) القيمة الثانية أكبر، (ج) متساويتان، (د) المعطيات غير كافية.</p>':''}<p class="row"><a class="btn" href="#l-${tr}">شروحات ${TRK[tr].subj} بالفيديو</a><a class="btn gold" href="#pdfs">ملفات PDF</a></p>${contactBox(tr)}</div></section>`;
   bindTestCards();fillBankCards()}
 function confetti(){let s='',c=['#f2b705','#ffffff','#8fb0ff','#f7d774'];for(let i=0;i<46;i++){const x=(i*263)%1200,y=(i*137)%500,r=(i%3)+2;s+=i%2?`<circle cx="${x}" cy="${y}" r="${r}" fill="${c[i%4]}" opacity=".55"/>`:`<rect x="${x}" y="${y}" width="${r*2.4}" height="${r}" fill="${c[i%4]}" opacity=".5" transform="rotate(${i*23} ${x} ${y})"/>`}return s}
 function testCard(t,i){const b=bestOf(t.id),n=t.n||0,k=inTrack(trOf(t)).findIndex(([x])=>x===t);
@@ -2924,7 +3067,7 @@ function bindTestCards(){document.querySelectorAll('[data-t]').forEach(b=>b.oncl
 /* ================= صفحة الاختبارات ================= */
 function tests(){$('view').innerHTML=`${staffS()?`<section class="band"><div class="wrap"><div class="resume"><p><b>معاينة المشرف:</b> ترى كل الاختبارات الجاهزة في كل المواد والمسارات كما تظهر للطالب، ولا تُحفظ أي نتيجة باسمك. لبدء اختبار فعلي سجّل دخولك كطالب.</p><a class="btn" href="#staff">الرجوع إلى لوحة المشرف</a></div></div></section>`:''}${X?`<section class="band"><div class="wrap"><div class="resume"><p>لديك ${esc(fullName(TESTS.find(t=>t.id===X.tid)||{title:'اختبار'}))} لم يكتمل بعد.</p><button class="gold" id="tResume">أكمل الاختبار</button></div></div></section>`:''}
  ${(staffS()?GL:myGroups()).map((g,k)=>`<section class="band ${k%2?'alt':''}"><div class="wrap"><div class="trhead"><img src="${GROUPS[g].logo}" alt="" width="64" height="64"><div><h2>${GROUPS[g].desc}</h2></div></div><div class="brs">${GROUPS[g].tracks.map(brCard).join('')}</div></div></section>`).join('')}
- <section class="band alt"><div class="wrap"><div data-bank-cards=""></div><h3 class="bankh">تدريب بنك الأسئلة</h3><p class="small">تدريب سؤالاً بسؤال مع تصحيح وشرح فوري، من بنك أسئلة كل مادة.</p><div class="grid">${inMyTrack('qudrat')?quantHubCard():''}${mySubjects().map(practiceCard).join('')}</div></div></section>`;
+ <section class="band alt"><div class="wrap"><div data-bank-cards=""></div><h3 class="bankh">تدريب بنك الأسئلة</h3><p class="small">تدريب سؤالاً بسؤال مع تصحيح وشرح فوري، من بنك أسئلة كل مادة.</p><div class="grid">${inMyTrack('qudrat')?quantHubCard():''}${inMyTrack('qverbal')?verbalHubCard():''}${mySubjects().map(practiceCard).join('')}</div></div></section>`;
   $('tResume')&&($('tResume').onclick=()=>go('exam'));fillBankCards()}
 
 /* ================= الاختبار ================= */
@@ -3073,7 +3216,7 @@ function resultView(){const idx=lastResult??DB.attempts.length-1,a=DB.attempts[i
      ${a.pointsAwarded?`<span>🏆 +<b>${ar(a.pointsAwarded)}</b> نقطة في <a href="#challenge">تحدي الأسبوع</a></span>`:''}
    </div>`:''}
    <div class="split" style="margin-top:22px"><div><h3>${uw?'النتيجة حسب الوحدة':'النتيجة حسب المجال'}</h3><div class="bars">${types.map(([k,[c,n]])=>bar(k,c,n)).join('')}</div></div>
-   <div><h3>${uw?'وحدات تحتاج مراجعة في هذا الاختبار':'مهارات تحتاج مراجعة في هذا الاختبار'}</h3>${skills.length?`<div class="weak">${skills.slice(0,5).map(s=>`<div class="w ${s.p>=50?'m':''}"><b>${esc(s.k)}</b>أجبت صحيحاً عن ${ar(s.c)} من ${ar(s.n)}<div class="tip">${md(tipOf(s.k))}</div>${atTr(a)==='qudrat'&&qTopicByName(s.k)?`<p style="margin:8px 0 0"><a class="btn pri" href="#qtrain-${qTopicByName(s.k).code}">تدرّب على ${esc(s.k)}</a></p>`:''}</div>`).join('')}</div>`:'<p>أجبت عن جميع الأسئلة إجابة صحيحة.</p>'}</div></div>
+   <div><h3>${uw?'وحدات تحتاج مراجعة في هذا الاختبار':'مهارات تحتاج مراجعة في هذا الاختبار'}</h3>${skills.length?`<div class="weak">${skills.slice(0,5).map(s=>`<div class="w ${s.p>=50?'m':''}"><b>${esc(s.k)}</b>أجبت صحيحاً عن ${ar(s.c)} من ${ar(s.n)}<div class="tip">${md(tipOf(s.k))}</div>${atTr(a)==='qudrat'&&qTopicByName(s.k)?`<p style="margin:8px 0 0"><a class="btn pri" href="#qtrain-${qTopicByName(s.k).code}">تدرّب على ${esc(s.k)}</a></p>`:atTr(a)==='qverbal'&&vTopicByName(s.k)?`<p style="margin:8px 0 0"><a class="btn pri" href="#vtrain-${vTopicByName(s.k).code}">تدرّب على ${esc(s.k)}</a></p>`:''}</div>`).join('')}</div>`:'<p>أجبت عن جميع الأسئلة إجابة صحيحة.</p>'}</div></div>
   </div>
   <h2 style="margin-top:28px">مراجعة الإجابات</h2>
   ${a.review?`<div class="tabs"><button class="on" data-rf="all">الكل</button><button data-rf="no">الخاطئة وغير المجاب عنها</button></div>
@@ -3107,7 +3250,7 @@ function record(){if(!recTr||!inMyTrack(recTr)){const l=[...DB.attempts].reverse
   <div class="stats"><div class="stat"><b>${ar(s.n)}</b><span>مرات اختبار</span></div><div class="stat"><b>${ar(s.done)} / ${ar(TL.length)}</b><span>اختبارات مختلفة</span></div><div class="stat"><b>${ar(s.avg)}٪</b><span>متوسط النتائج</span></div><div class="stat"><b>${ar(s.best)}٪</b><span>أفضل نتيجة</span></div></div>
   <div class="split"><div class="card"><h3>تطور النتائج</h3><div class="prog">${s.at.slice(-12).map(a=>`<div title="${esc(a.title)}"><b>${ar(a.pct)}٪</b><i style="height:${Math.max(4,a.pct)}%;background:${barColor(a.pct)}"></i><span>${ar(TL.findIndex(([t])=>t.id===a.tid)+1)}</span></div>`).join('')}</div><p class="small">رقم الاختبار أسفل كل عمود، لآخر ${ar(Math.min(12,s.n))} محاولات.</p></div>
    <div class="card"><h3>${bio?'الأداء حسب الوحدة':'الأداء حسب المجال'}</h3><div class="bars">${s.types.concat(s.cmp).map(x=>bar(x.k,x.c,x.n)).join('')}</div></div></div>
-  <div class="split" style="margin-top:20px"><div class="card"><h3>نقاط الضعف: ${bio?'وحدات':'مهارات'} تحتاج إلى دعم</h3>${s.weak.length||s.mid.length?`<div class="weak">${s.weak.map(x=>`<div class="w"><b>${esc(x.k)}</b>نسبة الإتقان ${ar(x.p)}٪ (${ar(x.c)} من ${ar(x.n)})<div class="tip">${md(tipOf(x.k))}</div>${recTr==='qudrat'&&qTopicByName(x.k)?`<p style="margin:8px 0 0"><a class="btn pri" href="#qtrain-${qTopicByName(x.k).code}">تدرّب على الموضوع</a></p>`:''}</div>`).join('')}${s.mid.map(x=>`<div class="w m"><b>${esc(x.k)}</b>نسبة الإتقان ${ar(x.p)}٪ تحتاج تثبيتاً<div class="tip">${md(tipOf(x.k))}</div></div>`).join('')}</div>`:'<p>لا توجد نقاط ضعف واضحة حتى الآن.</p>'}</div>
+  <div class="split" style="margin-top:20px"><div class="card"><h3>نقاط الضعف: ${bio?'وحدات':'مهارات'} تحتاج إلى دعم</h3>${s.weak.length||s.mid.length?`<div class="weak">${s.weak.map(x=>`<div class="w"><b>${esc(x.k)}</b>نسبة الإتقان ${ar(x.p)}٪ (${ar(x.c)} من ${ar(x.n)})<div class="tip">${md(tipOf(x.k))}</div>${recTr==='qudrat'&&qTopicByName(x.k)?`<p style="margin:8px 0 0"><a class="btn pri" href="#qtrain-${qTopicByName(x.k).code}">تدرّب على الموضوع</a></p>`:recTr==='qverbal'&&vTopicByName(x.k)?`<p style="margin:8px 0 0"><a class="btn pri" href="#vtrain-${vTopicByName(x.k).code}">تدرّب على الموضوع</a></p>`:''}</div>`).join('')}${s.mid.map(x=>`<div class="w m"><b>${esc(x.k)}</b>نسبة الإتقان ${ar(x.p)}٪ تحتاج تثبيتاً<div class="tip">${md(tipOf(x.k))}</div></div>`).join('')}</div>`:'<p>لا توجد نقاط ضعف واضحة حتى الآن.</p>'}</div>
    <div class="card"><h3>نقاط القوة</h3>${s.strong.length?`<div class="row">${s.strong.map(x=>`<span class="st a">${esc(x.k)} ${ar(x.p)}٪</span>`).join('')}</div>`:'<p class="small">تظهر هنا المهارات التي تتقنها (٨٠٪ فأكثر في سؤالين على الأقل).</p>'}</div></div>
   <div class="card" style="margin-top:20px"><h3>${bio?'جميع الوحدات':'جميع المهارات'}</h3><div class="scroll"><table class="skills"><tr><th>${U}</th><th>الصحيح</th><th>النسبة</th><th>الحالة</th></tr>${s.skills.map(x=>`<tr><td>${esc(x.k)}</td><td>${ar(x.c)} من ${ar(x.n)}</td><td>${ar(x.p)}٪</td><td><span class="st ${x.n<2?'f':x.p>=80?'a':x.p>=60?'f':'u'}">${x.n<2?'بيانات قليلة':x.p>=80?'متقنة':x.p>=60?'تحتاج تثبيتاً':'تحتاج دعماً'}</span></td></tr>`).join('')}</table></div></div>
   <div class="card" style="margin-top:20px"><h3>سجل المحاولات</h3><div class="scroll"><table class="rv"><tr><th>الاختبار</th><th>التاريخ</th><th>النتيجة</th><th>الوقت</th><th></th></tr>${DB.attempts.map((a,i)=>atTr(a)!==recTr?'':`<tr><td>${esc(a.title)}</td><td>${dstr(a.ts)}</td><td><span class="st ${a.pct>=80?'a':a.pct>=60?'f':'u'}">${ar(a.pct)}٪</span> <span class="small">(${ar(a.score)}/${ar(a.total)})</span></td><td>${fmt(a.sec)}</td><td><button data-v="${i}" style="min-height:38px;padding:4px 12px">التفاصيل</button></td></tr>`).reverse().join('')}</table></div>
