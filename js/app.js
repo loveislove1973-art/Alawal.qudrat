@@ -938,49 +938,92 @@ async function directPdfUpload(file,pdfMeta,onProgress,isCancelled){
   }
 }
 function openUploadedPdf(j){
-  let page=1,zoom=100,loading=false;
+  const total=Math.max(1,Math.floor(Number(j.pageCount)||1));
+  let page=1,zoom=100;
+  const wm=esc(j.watermark||viewerIdentity());
+  const pageHTML=n=>`<figure class="pdfpagewrap" data-page="${n}">
+     <div class="pdfpageph" data-ph>جارٍ تحميل الصفحة ${ar(n)} من ${ar(total)}...</div>
+     <img alt="صفحة ${ar(n)} من ملف الشرح" draggable="false" hidden>
+     <div class="content-watermark" aria-hidden="true">${Array.from({length:6},()=>`<span>${wm}</span>`).join('')}</div>
+     <figcaption>صفحة ${ar(n)} من ${ar(total)}</figcaption>
+   </figure>`;
   modal(`<h3>${esc(j.title||'ملف شرح')}</h3>
-   <p class="small">تصفح داخل المنصة فقط · صفحة واحدة في كل مرة · ${esc(j.watermark||viewerIdentity())}</p>
+   <p class="small">تصفح متصل داخل المنصة فقط · مرّر لأسفل لقراءة الملف كله · ${wm}</p>
    <div class="pdfpagebar" dir="rtl">
     <button type="button" id="pdfPrev">السابق</button>
-    <label>صفحة <input id="pdfPageNo" type="number" min="1" max="${j.pageCount||1}" value="1" dir="ltr"> من ${ar(j.pageCount||1)}</label>
+    <label>صفحة <input id="pdfPageNo" type="number" min="1" max="${total}" value="1" dir="ltr"> من ${ar(total)}</label>
     <button type="button" id="pdfNext">التالي</button>
     <span class="pdfzoom"><button type="button" id="pdfZoomOut" aria-label="تصغير">−</button><b id="pdfZoomVal">${ar(zoom)}٪</b><button type="button" id="pdfZoomIn" aria-label="تكبير">+</button></span>
     ${j.downloadable?'<button type="button" class="gold" id="pdfDownloadOriginal">تنزيل الملف</button>':''}
    </div>
-   <div class="pdfpageviewer" id="pdfPageViewer">
-     <p class="loading" id="pdfPageLoading">جارٍ تحميل الصفحة...</p>
-     <img id="pdfPageImg" alt="صفحة من ملف الشرح" draggable="false" hidden>
-     <div class="content-watermark" aria-hidden="true">${Array.from({length:12},()=>`<span>${esc(j.watermark||viewerIdentity())}</span>`).join('')}</div>
+   <div class="pdfpageviewer pdfscrollviewer" id="pdfPageViewer" tabindex="0">
+     <div class="pdfpages" id="pdfPages">${Array.from({length:total},(_,i)=>pageHTML(i+1)).join('')}</div>
    </div>
    <p class="small err" id="pdfPageErr" role="alert"></p>`,[['إغلاق','pri']],true);
-  const viewer=$('pdfPageViewer'),img=$('pdfPageImg'),err=$('pdfPageErr'),loadingEl=$('pdfPageLoading');
+  const viewer=$('pdfPageViewer'),pagesEl=$('pdfPages'),err=$('pdfPageErr');
+  const wraps=[...pagesEl.querySelectorAll('.pdfpagewrap')];
   ['contextmenu','copy','cut','selectstart','dragstart'].forEach(ev=>viewer.addEventListener(ev,e=>e.preventDefault(),true));
   viewer.addEventListener('keydown',e=>{const k=String(e.key||'').toLowerCase();
     if(k==='f12'||k==='printscreen'||((e.ctrlKey||e.metaKey)&&['s','p','u'].includes(k)))e.preventDefault()},true);
   const paintNav=()=>{
-    $('pdfPageNo').value=page;
-    $('pdfPrev').disabled=loading||page<=1;
-    $('pdfNext').disabled=loading||page>=(j.pageCount||1);
-    $('pdfZoomVal').textContent=ar(zoom)+'%'.replace('%','٪');
-    img.style.width=zoom+'%';
+    const input=$('pdfPageNo');
+    if(document.activeElement!==input)input.value=page;
+    $('pdfPrev').disabled=page<=1;
+    $('pdfNext').disabled=page>=total;
+    $('pdfZoomVal').textContent=ar(zoom)+'٪';
   };
-  const loadPage=async next=>{
-    if(loading)return;
-    page=Math.max(1,Math.min(j.pageCount||1,Math.floor(Number(next)||1)));
-    loading=true;err.textContent='';loadingEl.hidden=false;loadingEl.textContent='جارٍ تحميل الصفحة '+ar(page)+'...';paintNav();
+  const goPage=(next,smooth=true)=>{
+    page=Math.max(1,Math.min(total,Math.floor(Number(next)||1)));
+    const wrap=wraps[page-1];
+    if(wrap)viewer.scrollTo({top:Math.max(0,wrap.offsetTop-10),behavior:smooth?'smooth':'auto'});
+    paintNav();
+  };
+  let scrollTick=false;
+  viewer.addEventListener('scroll',()=>{
+    if(scrollTick)return;scrollTick=true;
+    requestAnimationFrame(()=>{
+      scrollTick=false;
+      const mark=viewer.scrollTop+viewer.clientHeight*0.35;
+      let cur=1;
+      for(const w of wraps){if(w.offsetTop<=mark)cur=Number(w.dataset.page);else break}
+      if(viewer.scrollTop+viewer.clientHeight>=viewer.scrollHeight-4)cur=total;
+      if(cur!==page){page=cur;paintNav()}
+    });
+  },{passive:true});
+  const setZoom=next=>{
+    zoom=Math.max(60,Math.min(220,next));
+    pagesEl.style.setProperty('--pdfzoom',zoom+'%');
+    paintNav();
+    requestAnimationFrame(()=>goPage(page,false));
+  };
+  /* تحميل الصفحات تباعاً بثلاثة طلبات متوازية كحد أقصى، دون أي ضغط من الطالب */
+  const queue=wraps.map(w=>Number(w.dataset.page));
+  let active=0;
+  const loadOne=async n=>{
+    const wrap=wraps[n-1],ph=wrap.querySelector('[data-ph]'),img=wrap.querySelector('img');
+    ph.hidden=false;ph.innerHTML='جارٍ تحميل الصفحة '+ar(n)+' من '+ar(total)+'...';
     try{
-      const out=await api('pdfPage',{id:j.id,page});
-      img.src=out.imageDataUrl;img.hidden=false;
-      viewer.scrollTop=0;
-    }catch(e){err.textContent=e.message}
-    loading=false;loadingEl.hidden=true;paintNav();
+      const out=await api('pdfPage',{id:j.id,page:n});
+      if(!viewer.isConnected)return;
+      img.src=out.imageDataUrl;img.hidden=false;ph.hidden=true;wrap.classList.add('loaded');
+    }catch(e){
+      if(!viewer.isConnected)return;
+      ph.innerHTML='تعذّر تحميل الصفحة '+ar(n)+'. <button type="button" class="sm" data-retry="'+n+'">إعادة المحاولة</button>';
+      const btn=ph.querySelector('[data-retry]');
+      if(btn)btn.onclick=()=>{queue.unshift(n);pump()};
+    }
   };
-  $('pdfPrev').onclick=()=>loadPage(page-1);
-  $('pdfNext').onclick=()=>loadPage(page+1);
-  $('pdfPageNo').onchange=e=>loadPage(e.target.value);
-  $('pdfZoomIn').onclick=()=>{zoom=Math.min(220,zoom+20);paintNav()};
-  $('pdfZoomOut').onclick=()=>{zoom=Math.max(60,zoom-20);paintNav()};
+  const pump=()=>{
+    while(active<3&&queue.length&&viewer.isConnected){
+      const n=queue.shift();active++;
+      loadOne(n).finally(()=>{active--;pump()});
+    }
+  };
+  $('pdfPrev').onclick=()=>goPage(page-1);
+  $('pdfNext').onclick=()=>goPage(page+1);
+  $('pdfPageNo').onchange=e=>goPage(e.target.value);
+  $('pdfZoomIn').onclick=()=>setZoom(zoom+20);
+  $('pdfZoomOut').onclick=()=>setZoom(zoom-20);
   const dl=$('pdfDownloadOriginal');
   if(dl)dl.onclick=async()=>{
     const old=dl.textContent;dl.disabled=true;dl.textContent='جارٍ تجهيز التنزيل...';err.textContent='';
@@ -995,7 +1038,7 @@ function openUploadedPdf(j){
     }catch(e){err.textContent=e.message}
     dl.disabled=false;dl.textContent=old;
   };
-  paintNav();loadPage(1);
+  paintNav();pump();
 }
 async function pdfsView(){
   const V=$('view');
@@ -1052,7 +1095,7 @@ async function pdfTab(){
   const stBadge=s=>s==='معتمد'?'<span class="bdg ok">معتمد</span>':s==='مرفوض'?'<span class="bdg bad">مرفوض</span>':'<span class="bdg warn">بانتظار الاعتماد</span>';
   B.innerHTML=`<div class="sfilter"><label>المادة<select id="pdfStaffSub">${subs.map(t=>`<option value="${t}" ${t===SF.pdfSubject?'selected':''}>${TRK[t].name}</option>`).join('')}</select></label>
     <div class="row"><button class="pri" id="pdfNew">إضافة ملف PDF</button>${adm?'<button id="contentRevoke">إلغاء كل روابط المحتوى المؤقتة</button><button id="contentAudit">سجل فتح المحتوى</button>':''}</div></div>
-   <p class="small">الأفضل الآن: اختر ملف PDF من جهازك في نموذج الإضافة، وستحوّل المنصة صفحاته صوراً وتحفظها مع الأصل في مجلد خاص بحساب المنصة، ويتصفح الطالب صفحة واحدة في كل مرة دون ملف PDF أو رابط تنزيل. رابط Google Drive باقٍ للملفات القديمة فقط؛ شاركها مع alawalqrd2026@gmail.com بصلاحية عرض واجعل الوصول العام مقيداً (Restricted). إلزام الدفع مقفول الآن، فالمعتمد مفتوح للمسجلين في فترة الانتشار.</p>
+   <p class="small">الأفضل الآن: اختر ملف PDF من جهازك في نموذج الإضافة، وستحوّل المنصة صفحاته صوراً وتحفظها مع الأصل في مجلد خاص بحساب المنصة، ويتصفح الطالب الملف كله بتمرير متصل داخل المنصة دون ملف PDF أو رابط تنزيل. رابط Google Drive باقٍ للملفات القديمة فقط؛ شاركها مع alawalqrd2026@gmail.com بصلاحية عرض واجعل الوصول العام مقيداً (Restricted). إلزام الدفع مقفول الآن، فالمعتمد مفتوح للمسجلين في فترة الانتشار.</p>
    <div id="pdfForm"></div>
    ${L.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الترتيب</th><th>الوحدة أو الفصل</th><th>عنوان الملف</th><th>الوصول</th><th>المصدر</th><th>الاعتماد</th><th>أضافه</th><th></th></tr></thead><tbody>
     ${L.map(p=>`<tr><td>${ar(p.order||0)}</td><td>${esc(p.unit||'')}</td><td style="white-space:normal">${esc(p.title)}${p.desc?`<br><small class="small">${esc(p.desc)}</small>`:''}</td>
@@ -1145,7 +1188,7 @@ function pdfForm(){
       }
       SF.pdfEdit=null;SF.pdfs=null;PDFS=null;save('alawal-pdfs',null);await pdfTab();
       if(j.pending)modal('<h3>تم الحفظ</h3><p>الملف بانتظار اعتماد المشرف قبل ظهوره للطلاب.</p>',[['حسناً','pri']]);
-      else if(file)modal('<h3>اكتمل الرفع</h3><p>حُفظت صفحات الملف وأصله في مجلد المنصة الخاص، وسيتصفحه الطالب داخل المنصة صفحة واحدة في كل مرة دون تنزيل للمجاني.</p>',[['حسناً','pri']]);
+      else if(file)modal('<h3>اكتمل الرفع</h3><p>حُفظت صفحات الملف وأصله في مجلد المنصة الخاص، وسيتصفحه الطالب داخل المنصة بتمرير متصل لصفحاته كلها دون تنزيل للمجاني.</p>',[['حسناً','pri']]);
     }catch(x){
       uploading=false;er.textContent=x.message;b.disabled=false;b.textContent='حفظ الملف';
       $('pdfCancel').textContent='إلغاء';
@@ -2182,7 +2225,7 @@ const qBank=id=>QB().banks.find(b=>b.id===id)||null;
 async function loadQuantBank(id){
   if(window.QBANKS&&window.QBANKS[id])return window.QBANKS[id];
   const b=qBank(id);if(!b)throw new Error('بنك الكمي غير معروف');
-  for(const f of (b.files||[b.file]))await loadScript(f+'?v=20261227-190');
+  for(const f of (b.files||[b.file]))await loadScript(f+'?v=20261228-191');
   if(!window.QBANKS||!window.QBANKS[id])throw new Error('تعذّر تحميل بنك الكمي');
   return window.QBANKS[id];
 }

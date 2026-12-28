@@ -755,7 +755,7 @@ body.inexam .channels{display:none}
 .vendor-credit{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:rgba(255,255,255,.08);border:1px solid rgba(240,193,58,.45);border-radius:18px;padding:12px 16px;margin:14px 0;width:fit-content;max-width:100%}.vendor-credit img{width:76px;height:76px;object-fit:contain;flex:0 0 76px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.25))}.vendor-credit b{color:#f0c13a;font-size:1.08em}@media(max-width:560px){.vendor-credit img{width:64px;height:64px;flex-basis:64px}}
 .faten-home-brand{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;background:linear-gradient(90deg,#0b2a4a,#123a68 55%,#0e7490);color:#fff;border-block:3px solid #f0c13a;padding:10px 16px;text-align:center}.faten-home-brand img{width:62px;height:62px;object-fit:contain;flex:0 0 62px;background:#fff;border-radius:16px;padding:3px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.faten-home-brand b{color:#f0c13a;font-size:clamp(18px,2.4vw,25px)}.faten-home-brand span{font-weight:700}.faten-home-brand small{display:block;color:#dbeafe;font-weight:600;margin-top:2px}@media(max-width:560px){.faten-home-brand{gap:10px;padding:9px 10px}.faten-home-brand img{width:54px;height:54px;flex-basis:54px}.faten-home-brand b{font-size:18px}.faten-home-brand span{font-size:14px}}
 
-/* عارض PDF المرفوع مباشرة v18: صفحة واحدة وعلامة مائية، دون تنزيل للمجاني */
+/* عارض PDF المرفوع مباشرة: تمرير متصل لكل الصفحات وعلامة مائية، دون تنزيل للمجاني */
 .pdfpagebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
 .pdfpagebar label{display:flex;align-items:center;gap:6px}
 .pdfpagebar input{width:72px}
@@ -769,6 +769,14 @@ body.inexam .channels{display:none}
 .checkline{display:flex;align-items:flex-start;gap:8px}
 .checkline input{width:auto;margin-top:4px}
 @media(max-width:640px){.pdfpageviewer{height:68vh;padding:8px}.pdfzoom{margin-inline-start:0}.pdfpagebar button{padding-inline:10px}}
+.pdfscrollviewer{scroll-behavior:smooth;-webkit-overflow-scrolling:touch}
+.modal .card.wide{max-height:calc(100dvh - 32px);overflow:auto}
+.pdfpages{--pdfzoom:100%;display:flex;flex-direction:column;align-items:center;gap:16px}
+.pdfpagewrap{position:relative;width:var(--pdfzoom);max-width:none;margin:0;flex:none}
+.pdfpagewrap img{width:100%}
+.pdfpageph{min-height:46vh;display:grid;place-items:center;background:#eceff1;color:#37474f;border-radius:6px;padding:18px;font-weight:700}
+.pdfpagewrap figcaption{color:#cfd8dc;font-size:13px;margin-top:6px;text-align:center}
+.pdfpagewrap .content-watermark{grid-template-columns:repeat(2,1fr)}
 #pdfF .form label{display:grid;gap:6px;align-content:start}
 #pdfF input[type=file]{padding:9px;background:var(--pane)}
 
