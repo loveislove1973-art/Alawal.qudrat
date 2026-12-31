@@ -1487,7 +1487,7 @@ function entitlementForm(scopeOpts,reload){
 
 
 const STAFF_KEY='alawal-staff';
-let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null,live:null,bcastEdit:null};
+let SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:'',page:1,per:25},stuEdit:null,live:null,bcastEdit:null};
 const staffS=()=>{try{const v=JSON.parse(sessionStorage.getItem(STAFF_KEY)||'null');return v&&v.token&&v.user&&v.user.name!=null?v:null}catch(e){return null}};
 const staffSave=s=>s?sessionStorage.setItem(STAFF_KEY,JSON.stringify(s)):sessionStorage.removeItem(STAFF_KEY);
 const isAdmin=()=>staffS()?.user?.role==='مشرف';
@@ -1569,7 +1569,7 @@ function staffLogin(){$('view').innerHTML=`<section class="login"><div class="lb
   $('sForm').onsubmit=async e=>{e.preventDefault();const u=$('sUser').value.trim(),p=$('sPass').value,er=$('sErr'),b=$('sGo');
     if(!u||!p){er.textContent='اكتب اسم المستخدم وكلمة المرور.';return}
     b.disabled=true;b.textContent='جارٍ التحقق...';er.textContent='';
-    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});paintHeader();SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:''},stuEdit:null,live:null,bcastEdit:null};staffView()}
+    try{const j=await api('login',{username:u,password:p});if(!j.token||!j.user)throw new Error('الخادم ما زال يعمل بالنسخة القديمة من سكربت Google. في Apps Script اختر: نشر ← إدارة عمليات النشر ← القلم ← إصدار جديد ← نشر، ثم حاول مرة أخرى.');tmpPass=j.user.mustChange?p:'';staffSave({token:j.token,user:j.user});paintHeader();SF={tab:'res',rows:null,users:null,edit:null,f:{track:'',test:'',q:''},stu:null,stf:{q:'',city:'',grade:'',status:'',track:'',verified:'',page:1,per:25},stuEdit:null,live:null,bcastEdit:null};staffView()}
     catch(x){er.textContent=x.message;b.disabled=false;b.textContent='دخول'}};
   $('sUser').focus()}
 
@@ -1702,7 +1702,13 @@ async function studentsTab(){const B=$('sBody');
   const cities=[...new Set(all.map(x=>x.city).filter(Boolean))].sort();
   const q=normAr(f.q);
   const rows=all.filter(x=>(!f.city||x.city===f.city)&&(!f.grade||x.grade===f.grade)&&(!f.status||x.status===f.status)&&(!f.track||x.track===f.track)&&(!f.verified||(f.verified==='موثّق')===!!x.verified)
-    &&(!q||normAr(x.name).includes(q)||x.username.includes(f.q.trim().toLowerCase())||toEn(x.phone).includes(toEn(f.q))));
+    &&(!q||normAr(x.name).includes(q)||x.username.includes(f.q.trim().toLowerCase())||toEn(x.phone).includes(toEn(f.q))||toEn(x.parentPhone||'').includes(toEn(f.q))||normAr(x.city||'').includes(q)));
+  if(![25,50,100].includes(f.per))f.per=25;
+  const pages=Math.max(1,Math.ceil(rows.length/f.per));
+  if(!(f.page>=1))f.page=1; if(f.page>pages)f.page=pages;
+  const pageRows=rows.slice((f.page-1)*f.per,f.page*f.per);
+  const from=rows.length?(f.page-1)*f.per+1:0,to=Math.min(rows.length,f.page*f.per);
+  const pager=pos=>rows.length?`<nav class="stupager" aria-label="تنقل بين صفحات الطلاب"><button class="sm" data-st-page="1" ${f.page<=1?'disabled':''}>الأولى</button><button class="sm" data-st-page="${f.page-1}" ${f.page<=1?'disabled':''}>السابق</button><span>صفحة <b>${ar(f.page)}</b> من <b>${ar(pages)}</b> — عرض ${ar(from)}–${ar(to)} من ${ar(rows.length)}</span><button class="sm" data-st-page="${f.page+1}" ${f.page>=pages?'disabled':''}>التالي</button><button class="sm" data-st-page="${pages}" ${f.page>=pages?'disabled':''}>الأخيرة</button><label class="small">في الصفحة <select id="stPer${pos}">${[25,50,100].map(n=>`<option value="${n}" ${n===f.per?'selected':''}>${ar(n)}</option>`).join('')}</select></label></nav>`:'';
   const pend=all.filter(x=>x.status==='بانتظار التفعيل').length;
   const chip=(label,n,attr,val)=>`<button type="button" class="countchip" data-chip="${attr}" data-val="${esc(val)}">${esc(label)} <b>${ar(n)}</b></button>`;
   B.innerHTML=`
@@ -1727,19 +1733,20 @@ async function studentsTab(){const B=$('sBody');
     <label>المسار<select id="stTrack"><option value="">كل المسارات</option>${STUDY_TRACKS.map(t=>`<option ${t.label===f.track?'selected':''}>${t.label}</option>`).join('')}</select></label>
     <label>توثيق الجوال<select id="stVerified"><option value="">الكل</option>${['موثّق','غير موثّق'].map(g=>`<option ${g===f.verified?'selected':''}>${g}</option>`).join('')}</select></label>
     <label>الحالة<select id="stStatus"><option value="">كل الحالات</option>${['بانتظار التفعيل','نشط','مرفوض','موقوف'].map(g=>`<option ${g===f.status?'selected':''}>${g}</option>`).join('')}</select></label>
-    <div class="row"><button id="stRe">تحديث</button><button class="pri" id="stX" ${rows.length?'':'disabled'}>تنزيل ملف Excel</button>${adm?'<button class="gold" id="stNew">إنشاء حساب طالب</button>':''}</div>
+    <div class="row"><button id="stClear">مسح البحث والفلاتر</button><button id="stRe">تحديث</button><button class="pri" id="stX" ${rows.length?'':'disabled'}>تنزيل ملف Excel</button>${adm?'<button class="gold" id="stNew">إنشاء حساب طالب</button>':''}</div>
    </div>
    <p class="small">${rows.length?ar(rows.length)+' حساباً مطابقاً':'لا توجد حسابات مطابقة.'} أرقام الجوال والمدينة تظهر للطاقم فقط.</p>
    <div id="stForm"></div>
-   ${rows.length?`<div class="tscroll"><table class="stbl"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الجوال</th><th>جوال ولي الأمر</th><th>الصف</th><th>المدينة</th><th>المسار</th><th>الحالة</th><th>التوثيق</th><th>رمز التحقق</th><th>التسجيل</th><th>الاختبارات</th><th>آخر نتيجة</th><th>آخر دخول</th><th></th></tr></thead><tbody>
-    ${rows.slice(0,500).map(x=>{const i=all.indexOf(x);return `<tr class="${x.status==='نشط'?'':'off'}">
-     <td>${esc(x.name)}${x.mustChange?' <small class="small">(لم يغيّر المؤقتة)</small>':''}</td>
-     <td dir="ltr">${esc(x.username)}</td><td dir="ltr">${esc(x.phone)}</td><td dir="ltr">${esc(x.parentPhone||'—')}</td><td>${esc(x.grade)}</td><td>${esc(x.city)}</td><td>${esc(x.track||'قدرات وتحصيلي')}</td>
-     <td>${stuStatusBadge(x.status)}${x.isNew?' <span class="bdg">جديد</span>':''}</td><td>${stuVerifyBadge(x)}</td><td dir="ltr">${x.code?'<b>'+esc(x.code)+'</b>':'—'}</td>
-     <td dir="ltr">${esc(x.registered)}</td><td>${ar(x.tests)}</td>
-     <td>${x.lastPct==null?'—':ar(x.lastPct)+'٪'}${x.lastTest?'<br><small class="small">'+esc(x.lastTest)+'</small>':''}</td>
-     <td dir="ltr">${esc(x.lastLogin||'—')}</td>
-     <td class="stacts">
+   ${pager('T')}
+   ${rows.length?`<div class="stuwrap"><div class="stutopscroll" id="stTopScroll" tabindex="0" aria-label="شريط تمرير أفقي علوي لجدول الطلاب"><div id="stTopInner"></div></div><div class="tscroll stuscroll" id="stScroll" tabindex="0" aria-label="جدول حسابات الطلاب، مرّر أفقياً لعرض باقي الأعمدة"><table class="stbl stutbl" id="stTable"><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>الجوال</th><th>جوال ولي الأمر</th><th>الصف</th><th>المدينة</th><th>المسار</th><th>الحالة</th><th>التوثيق</th><th>رمز التحقق</th><th>التسجيل</th><th>الاختبارات</th><th>آخر نتيجة</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody>
+    ${pageRows.map(x=>{const i=all.indexOf(x);return `<tr class="${x.status==='نشط'?'':'off'}">
+     <td data-l="الطالب" class="stuname">${esc(x.name)}${x.mustChange?' <small class="small">(لم يغيّر المؤقتة)</small>':''}</td>
+     <td data-l="اسم المستخدم" dir="ltr">${esc(x.username)}</td><td data-l="الجوال" dir="ltr">${esc(x.phone)}</td><td data-l="جوال ولي الأمر" dir="ltr">${esc(x.parentPhone||'—')}</td><td data-l="الصف">${esc(x.grade)}</td><td data-l="المدينة">${esc(x.city)}</td><td data-l="المسار">${esc(x.track||'قدرات وتحصيلي')}</td>
+     <td data-l="الحالة">${stuStatusBadge(x.status)}${x.isNew?' <span class="bdg">جديد</span>':''}</td><td data-l="التوثيق">${stuVerifyBadge(x)}</td><td data-l="رمز التحقق" dir="ltr">${x.code?'<b>'+esc(x.code)+'</b>':'—'}</td>
+     <td data-l="التسجيل" dir="ltr">${esc(x.registered)}</td><td data-l="الاختبارات">${ar(x.tests)}</td>
+     <td data-l="آخر نتيجة">${x.lastPct==null?'—':ar(x.lastPct)+'٪'}${x.lastTest?'<br><small class="small">'+esc(x.lastTest)+'</small>':''}</td>
+     <td data-l="آخر دخول" dir="ltr">${esc(x.lastLogin||'—')}</td>
+     <td data-l="إجراءات" class="stacts">
       ${x.status!=='نشط'?`<button class="sm" data-st-act="${i}">تفعيل</button>`:''}
       ${x.status==='بانتظار التفعيل'?`<button class="sm" data-st-rej="${i}">رفض</button>`:''}
       ${x.status==='نشط'?`<button class="sm" data-st-off="${i}">إيقاف</button>`:''}
@@ -1748,16 +1755,23 @@ async function studentsTab(){const B=$('sBody');
       <a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${'966'+x.phone.slice(1)}?text=${encodeURIComponent(stuWaMsg(x))}">واتساب</a>
       ${adm?`<button class="sm" data-st-edit="${i}">تعديل</button> <button class="sm" data-st-reset="${i}">كلمة مرور جديدة</button>`:''}
      </td></tr>`}).join('')}
-   </tbody></table></div>${rows.length>500?'<p class="small">يظهر هنا أول ٥٠٠ حساب، والملف المنزَّل فيه كل الحسابات المطابقة.</p>':''}`:''}`;
+   </tbody></table></div></div>${pager('B')}`:''}`;
   const rerender=keepFocus=>{studentsTab().then(()=>{if(keepFocus){const i=$('stQ');i.focus();i.setSelectionRange(i.value.length,i.value.length)}})};
-  $('stQ').oninput=e=>{f.q=e.target.value;clearTimeout(SF.stqt);SF.stqt=setTimeout(()=>rerender(true),300)};
-  $('stCity').onchange=e=>{f.city=e.target.value;rerender()};
-  $('stGrade').onchange=e=>{f.grade=e.target.value;rerender()};
-  $('stStatus').onchange=e=>{f.status=e.target.value;rerender()};
-  $('stTrack').onchange=e=>{f.track=e.target.value;rerender()};
-  B.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{f[b.dataset.chip]=f[b.dataset.chip]===b.dataset.val?'':b.dataset.val;rerender()});
-  const pb=$('stPend');if(pb)pb.onclick=()=>{f.status='بانتظار التفعيل';rerender()};
-  $('stVerified').onchange=e=>{f.verified=e.target.value;rerender()};
+  B.querySelectorAll('[data-st-page]').forEach(b=>b.onclick=()=>{f.page=Math.min(pages,Math.max(1,+b.dataset.stPage||1));rerender();const w=B.querySelector('.stuwrap');if(w)w.scrollIntoView({block:'start'})});
+  ['stPerT','stPerB'].forEach(id=>{const el=$(id);if(el)el.onchange=e=>{f.per=+e.target.value;f.page=1;rerender()}});
+  $('stClear').onclick=()=>{Object.assign(f,{q:'',city:'',grade:'',status:'',track:'',verified:'',page:1});rerender()};
+  const sc=$('stScroll'),ts=$('stTopScroll'),ti=$('stTopInner'),tb=$('stTable');
+  if(sc&&ts&&ti&&tb){const syncW=()=>{ti.style.width=tb.scrollWidth+'px';ts.scrollLeft=sc.scrollLeft};syncW();requestAnimationFrame(syncW);
+    let lock=false;ts.onscroll=()=>{if(lock)return;lock=true;sc.scrollLeft=ts.scrollLeft;requestAnimationFrame(()=>lock=false)};
+    sc.onscroll=()=>{if(lock)return;lock=true;ts.scrollLeft=sc.scrollLeft;requestAnimationFrame(()=>lock=false)}}
+  $('stQ').oninput=e=>{f.q=e.target.value;f.page=1;clearTimeout(SF.stqt);SF.stqt=setTimeout(()=>rerender(true),300)};
+  $('stCity').onchange=e=>{f.city=e.target.value;f.page=1;rerender()};
+  $('stGrade').onchange=e=>{f.grade=e.target.value;f.page=1;rerender()};
+  $('stStatus').onchange=e=>{f.status=e.target.value;f.page=1;rerender()};
+  $('stTrack').onchange=e=>{f.track=e.target.value;f.page=1;rerender()};
+  B.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{f[b.dataset.chip]=f[b.dataset.chip]===b.dataset.val?'':b.dataset.val;f.page=1;rerender()});
+  const pb=$('stPend');if(pb)pb.onclick=()=>{f.status='بانتظار التفعيل';f.page=1;rerender()};
+  $('stVerified').onchange=e=>{f.verified=e.target.value;f.page=1;rerender()};
   const setMode=async(mode,btn)=>{btn.disabled=true;
     try{await api('studentActivationMode',{mode});SF.stu=null;studentsTab()}
     catch(e){btn.disabled=false;modal(`<p class="err">${esc(e.message)}</p>`,[['حسناً','pri']])}};
